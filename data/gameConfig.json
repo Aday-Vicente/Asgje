@@ -18,7 +18,7 @@
   "player": {
     "width": 56,
     "height": 56,
-    "speed": 280,
+    "speed": 260,
     "collisionRadius": 21,
     "spriteScale": 1,
     "animationFrameSeconds": 0.16,
@@ -32,8 +32,8 @@
       "riseSpeed": 12
     },
     "dash": {
-      "speedMultiplier": 4,
-      "durationSeconds": 0.2,
+      "speedMultiplier": 3.5,
+      "durationSeconds": 0.15,
       "cooldownSeconds": 1,
       "blinkIntervalSeconds": 0.055,
       "trail": {
@@ -58,11 +58,11 @@
     "maxPlayerDistance": 600,
     "minEnemyDistance": 140,
     "moveDurationSeconds": 0.42,
-    "touchInvulnerabilitySeconds": 1,
+    "touchInvulnerabilitySeconds": 1.5,
     "illuminationRadius": 700
   },
   "shield": {
-    "spawnPhase": 16,
+    "spawnPhase": 18,
     "width": 48,
     "height": 48,
     "collisionRadius": 20,
@@ -71,10 +71,10 @@
     "minEnemyDistance": 140,
     "shieldDistance": {
       "initial": 300,
-      "decreasePerPhase": 5,
+      "decreasePerPhase": 10,
       "minimum": 60
     },
-    "invulnerabilitySeconds": 1.5,
+    "invulnerabilitySeconds": 2,
     "effectScale": 2.2,
     "effectOpacity": 0.22
   },

@@ -19,7 +19,7 @@
       "startPhase": 2,
       "firstIncreasePhase": 4,
       "interval": 3,
-      "increment": 0.5,
+      "increment": 0.45,
       "maximum": 5
     },
     "burstShot": {

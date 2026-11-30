@@ -218,9 +218,9 @@ export class Game {
       this.lightOrb.y,
       radius
     );
-    glow.addColorStop(0, "rgba(155, 180, 255, 0.16)");
-    glow.addColorStop(0.38, "rgba(110, 140, 235, 0.07)");
-    glow.addColorStop(1, "rgba(50, 65, 130, 0)");
+    glow.addColorStop(0, "rgba(255, 255, 255, 0.08)");
+    glow.addColorStop(0.38, "rgba(255, 255, 255, 0.03)");
+    glow.addColorStop(1, "rgba(255, 255, 255, 0)");
     context.save();
     context.globalCompositeOperation = "screen";
     context.fillStyle = glow;
