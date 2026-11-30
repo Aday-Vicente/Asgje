@@ -1,0 +1,76 @@
+{
+  "canvas": {
+    "backgroundColor": "#111118",
+    "darknessCenterAlpha": 0.08,
+    "darknessEdgeAlpha": 0.98
+  },
+  "player": {
+    "width": 56,
+    "height": 56,
+    "speed": 280,
+    "collisionRadius": 21,
+    "spriteScale": 1,
+    "animationFrameSeconds": 0.16,
+    "dash": {
+      "speedMultiplier": 4,
+      "durationSeconds": 0.2,
+      "cooldownSeconds": 1,
+      "blinkIntervalSeconds": 0.055,
+      "cooldownBar": {
+        "width": 56,
+        "height": 7,
+        "offsetY": 6
+      }
+    }
+  },
+  "lightOrb": {
+    "width": 56,
+    "height": 56,
+    "collisionRadius": 20,
+    "margin": 56,
+    "minPlayerDistance": 300,
+    "maxPlayerDistance": 600,
+    "minEnemyDistance": 140,
+    "moveDurationSeconds": 0.42,
+    "touchInvulnerabilitySeconds": 1,
+    "illuminationRadius": 700
+  },
+  "shield": {
+    "spawnPhase": 16,
+    "width": 48,
+    "height": 48,
+    "collisionRadius": 20,
+    "margin": 56,
+    "maxPlayerDistance": 620,
+    "minEnemyDistance": 140,
+    "shieldDistance": {
+      "initial": 300,
+      "decreasePerPhase": 5,
+      "minimum": 60
+    },
+    "invulnerabilitySeconds": 1.5,
+    "effectScale": 2.2,
+    "effectOpacity": 0.35
+  },
+  "ghost": {
+    "width": 56,
+    "height": 56,
+    "collisionRadius": 21,
+    "speedPixelsPerSecond": 60,
+    "spawnInset": 4,
+    "maxSpawnDelaySeconds": 0.5,
+    "spawnTargetSpeedMultiplier": 2,
+    "spawnTargetArrivalRadius": 12,
+    "targetMarkerSize": 18,
+    "targetMarkerLineWidth": 3,
+    "targetMarkerOutlineWidth": 2
+  },
+  "bullet": {
+    "width": 20,
+    "height": 20,
+    "collisionRadius": 7,
+    "speedPixelsPerSecond": 60,
+    "lifespanSeconds": 9,
+    "spreadAngleDegrees": 180
+  }
+}

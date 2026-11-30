@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#000000">
+  <title>Asgje</title>
+  <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+  <main id="game-shell">
+    <canvas id="game-canvas" aria-label="Zona e lojës Asgje"></canvas>
+    <header id="hud">
+      <div id="phase-indicator" aria-live="polite">Faza 1</div>
+    </header>
+    <div id="dialogue" role="status" aria-live="polite"></div>
+    <section id="game-over" role="alert" aria-hidden="true">
+      <h1>Loja mbaroi</h1>
+      <p id="final-phase"></p>
+      <button id="restart-button" type="button">Luaj përsëri</button>
+    </section>
+    <div id="loading-error" role="alert" aria-live="assertive" hidden></div>
+  </main>
+  <script type="module" src="scripts/app.js"></script>
+</body>
+</html>
