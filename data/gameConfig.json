@@ -2,7 +2,18 @@
   "canvas": {
     "backgroundColor": "#111118",
     "darknessCenterAlpha": 0.08,
-    "darknessEdgeAlpha": 0.98
+    "darknessEdgeAlpha": 0.98,
+    "noise": {
+      "width": 144,
+      "height": 81,
+      "scale": 3.2,
+      "driftX": 0.1,
+      "driftY": 0.065,
+      "opacity": 0.42,
+      "detailStrength": 0.34,
+      "lowIntensity": 8,
+      "highIntensity": 64
+    }
   },
   "player": {
     "width": 56,
@@ -11,11 +22,26 @@
     "collisionRadius": 21,
     "spriteScale": 1,
     "animationFrameSeconds": 0.16,
+    "walkDust": {
+      "spawnIntervalSeconds": 0.075,
+      "durationSeconds": 0.65,
+      "maxParticles": 24,
+      "size": 14,
+      "opacity": 0.18,
+      "driftSpeed": 24,
+      "riseSpeed": 12
+    },
     "dash": {
       "speedMultiplier": 4,
       "durationSeconds": 0.2,
       "cooldownSeconds": 1,
       "blinkIntervalSeconds": 0.055,
+      "trail": {
+        "durationSeconds": 0.22,
+        "maxSamples": 10,
+        "opacity": 0.32,
+        "scale": 0.94
+      },
       "cooldownBar": {
         "width": 56,
         "height": 7,
@@ -50,7 +76,7 @@
     },
     "invulnerabilitySeconds": 1.5,
     "effectScale": 2.2,
-    "effectOpacity": 0.35
+    "effectOpacity": 0.22
   },
   "ghost": {
     "width": 56,

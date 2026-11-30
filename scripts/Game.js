@@ -1,4 +1,5 @@
 import { CollisionController } from "./controllers/CollisionController.js";
+import { BackgroundController } from "./controllers/BackgroundController.js";
 import { DialogueController } from "./controllers/DialogueController.js";
 import { EnemyController } from "./controllers/EnemyController.js";
 import { InputController } from "./controllers/InputController.js";
@@ -37,6 +38,7 @@ export class Game {
 
     this.player = new Player(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2,
       this.config.player);
+    this.backgroundController = new BackgroundController(this.config.canvas.noise);
     this.phaseController = new PhaseController(
       this.resources.getData("ghostStats"),
       this.config.shield
@@ -112,6 +114,7 @@ export class Game {
 
   update(deltaSeconds) {
     const bounds = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
+    this.backgroundController.update(deltaSeconds);
     this.player.update(deltaSeconds, this.input, bounds);
     this.enemyController.update(deltaSeconds, this.player, bounds);
 
@@ -155,6 +158,8 @@ export class Game {
     if (this.shield) {
       this.shield.draw(this.context, this.resources);
     }
+    this.player.drawDust(this.context);
+    this.player.drawDashTrail(this.context, this.resources);
     this.player.draw(this.context, this.resources, timeSeconds);
     this.player.drawShieldEffect(
       this.context,
@@ -203,6 +208,24 @@ export class Game {
     context.fillRect(0, 0, width, height);
     context.fillStyle = gradient;
     context.fillRect(0, 0, width, height);
+    this.backgroundController.draw(context, width, height);
+
+    const glow = context.createRadialGradient(
+      this.lightOrb.x,
+      this.lightOrb.y,
+      0,
+      this.lightOrb.x,
+      this.lightOrb.y,
+      radius
+    );
+    glow.addColorStop(0, "rgba(155, 180, 255, 0.16)");
+    glow.addColorStop(0.38, "rgba(110, 140, 235, 0.07)");
+    glow.addColorStop(1, "rgba(50, 65, 130, 0)");
+    context.save();
+    context.globalCompositeOperation = "screen";
+    context.fillStyle = glow;
+    context.fillRect(0, 0, width, height);
+    context.restore();
   }
 
   updatePhaseLabel() {

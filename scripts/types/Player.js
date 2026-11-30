@@ -7,10 +7,13 @@ export class Player extends Character {
     this.animationTime = 0;
     this.isWalking = false;
     this.isDashing = false;
+    this.dustEmissionTime = 0;
+    this.dustParticles = [];
     this.invulnerabilityRemaining = 0;
     this.shieldEffectRemaining = 0;
     this.dashRemaining = 0;
     this.dashCooldownRemaining = 0;
+    this.dashTrail = [];
     this.lastDirectionX = 1;
     this.lastDirectionY = 0;
   }
@@ -25,6 +28,16 @@ export class Player extends Character {
       0,
       this.shieldEffectRemaining - deltaSeconds
     );
+    this.dashTrail = this.dashTrail.filter((trail) => {
+      trail.remaining = Math.max(0, trail.remaining - deltaSeconds);
+      return trail.remaining > 0;
+    });
+    this.dustParticles = this.dustParticles.filter((particle) => {
+      particle.remaining = Math.max(0, particle.remaining - deltaSeconds);
+      particle.x += particle.velocityX * deltaSeconds;
+      particle.y += particle.velocityY * deltaSeconds;
+      return particle.remaining > 0;
+    });
 
     const direction = input.getMovementVector();
     this.isWalking = direction.x !== 0 || direction.y !== 0;
@@ -49,6 +62,8 @@ export class Player extends Character {
 
     const isDashing = this.dashRemaining > 0;
     this.isDashing = isDashing;
+    const previousX = this.x;
+    const previousY = this.y;
     if (isDashing) {
       this.dashRemaining = Math.max(0, this.dashRemaining - deltaSeconds);
     }
@@ -73,10 +88,30 @@ export class Player extends Character {
     );
     this.y = Math.min(maxY, Math.max(this.height / 2, this.y));
 
+    if (isDashing && (this.x !== previousX || this.y !== previousY)) {
+      const { durationSeconds, maxSamples } = this.config.dash.trail;
+      const walkingFrame =
+        Math.floor(this.animationTime / this.config.animationFrameSeconds) % 2 === 1;
+      this.dashTrail.unshift({
+        x: previousX,
+        y: previousY,
+        remaining: durationSeconds,
+        facingLeft: this.facingLeft,
+        imageKey: this.isWalking && walkingFrame ? "playerWalk" : "playerIdle"
+      });
+      this.dashTrail.length = Math.min(this.dashTrail.length, maxSamples);
+    }
+
     if (this.isWalking) {
       this.animationTime += deltaSeconds;
     } else {
       this.animationTime = 0;
+    }
+
+    if (this.isWalking && !isDashing) {
+      this.emitWalkDust(deltaSeconds);
+    } else {
+      this.dustEmissionTime = 0;
     }
   }
 
@@ -112,6 +147,79 @@ export class Player extends Character {
       alpha: blinkOn ? 1 : 0,
       scale: this.config.spriteScale
     });
+  }
+
+  drawDashTrail(context, resources) {
+    const { durationSeconds, opacity, scale } = this.config.dash.trail;
+    if (durationSeconds <= 0) {
+      return;
+    }
+
+    for (let index = this.dashTrail.length - 1; index >= 0; index -= 1) {
+      const trail = this.dashTrail[index];
+      context.save();
+      context.globalAlpha = opacity * (trail.remaining / durationSeconds);
+      context.translate(trail.x, trail.y);
+      const spriteScale = scale * this.config.spriteScale;
+      context.scale(trail.facingLeft ? -spriteScale : spriteScale, spriteScale);
+      context.drawImage(
+        resources.getImage(trail.imageKey),
+        -this.width / 2,
+        -this.height / 2,
+        this.width,
+        this.height
+      );
+      context.restore();
+    }
+  }
+
+  drawDust(context) {
+    const { durationSeconds, opacity } = this.config.walkDust;
+    for (const particle of this.dustParticles) {
+      const progress = particle.remaining / durationSeconds;
+      const radius = particle.size * (0.6 + (1 - progress) * 1.3);
+      const gradient = context.createRadialGradient(
+        particle.x,
+        particle.y,
+        0,
+        particle.x,
+        particle.y,
+        radius
+      );
+      gradient.addColorStop(0, `rgba(165, 175, 195, ${opacity * progress})`);
+      gradient.addColorStop(1, "rgba(165, 175, 195, 0)");
+      context.fillStyle = gradient;
+      context.beginPath();
+      context.arc(particle.x, particle.y, radius, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  emitWalkDust(deltaSeconds) {
+    const config = this.config.walkDust;
+    this.dustEmissionTime += deltaSeconds;
+
+    while (this.dustEmissionTime >= config.spawnIntervalSeconds) {
+      this.dustEmissionTime -= config.spawnIntervalSeconds;
+      if (this.dustParticles.length >= config.maxParticles) {
+        continue;
+      }
+
+      const sideX = -this.lastDirectionY;
+      const sideY = this.lastDirectionX;
+      const spread = (Math.random() - 0.5) * config.size;
+      const drift = (Math.random() - 0.5) * config.driftSpeed * 1.4;
+      this.dustParticles.push({
+        x: this.x - this.lastDirectionX * this.width * 0.25 + sideX * spread,
+        y: this.y + this.height * 0.36 -
+          this.lastDirectionY * this.height * 0.18 + sideY * spread,
+        velocityX: -this.lastDirectionX * config.driftSpeed + sideX * drift,
+        velocityY: -this.lastDirectionY * config.driftSpeed +
+          sideY * drift - config.riseSpeed,
+        remaining: config.durationSeconds * (0.75 + Math.random() * 0.25),
+        size: config.size * (0.65 + Math.random() * 0.7)
+      });
+    }
   }
 
   drawDashCooldownBar(context) {
