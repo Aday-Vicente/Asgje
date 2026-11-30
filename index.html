@@ -9,11 +9,19 @@
 </head>
 <body>
   <main id="game-shell">
+    <canvas id="orb-canvas" aria-hidden="true"></canvas>
     <canvas id="game-canvas" aria-label="Zona e lojës Asgje"></canvas>
     <header id="hud">
       <div id="phase-indicator" aria-live="polite">Faza 1</div>
     </header>
     <div id="dialogue" role="status" aria-live="polite"></div>
+    <section id="upgrade-selection" role="dialog" aria-modal="true"
+      aria-labelledby="upgrade-title" hidden>
+      <div class="upgrade-panel">
+        <h1 id="upgrade-title">Zgjidh përmirësimin tënd</h1>
+        <div id="upgrade-cards"></div>
+      </div>
+    </section>
     <section id="game-over" role="alert" aria-hidden="true">
       <h1>Loja mbaroi</h1>
       <p id="final-phase"></p>

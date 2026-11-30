@@ -10,11 +10,23 @@ import { LightOrb } from "./types/LightOrb.js";
 import { Player } from "./types/Player.js";
 import { Shield } from "./types/Shield.js";
 
+const UPGRADES = [
+  { id: "speed", title: "Shpejtësia", description: "+30 a la velocidad del jugador" },
+  { id: "agility", title: "Shkathtësia", description: "+0,5 al multiplicador de velocidad del dash" },
+  { id: "stamina", title: "Qëndrueshmëria", description: "+0,05 segundos a la duración del dash" },
+  { id: "lungs", title: "Mushkëritë", description: "-0,15 segundos al tiempo de recarga del dash" },
+  { id: "armor", title: "Armatura", description: "+1 segundo de invulnerabilidad del escudo" }
+];
+
 export class Game {
   constructor() {
     this.canvas = document.querySelector("#game-canvas");
     this.context = this.canvas.getContext("2d");
+    this.orbCanvas = document.querySelector("#orb-canvas");
+    this.orbContext = this.orbCanvas.getContext("2d");
     this.phaseElement = document.querySelector("#phase-indicator");
+    this.upgradeSelectionElement = document.querySelector("#upgrade-selection");
+    this.upgradeCardsElement = document.querySelector("#upgrade-cards");
     this.gameOverElement = document.querySelector("#game-over");
     this.finalPhaseElement = document.querySelector("#final-phase");
     this.restartButton = document.querySelector("#restart-button");
@@ -23,6 +35,8 @@ export class Game {
     this.collisionController = new CollisionController();
     this.shield = null;
     this.isRunning = false;
+    this.isPaused = false;
+    this.upgradeOptions = [];
     this.previousFrameTime = 0;
     this.animationFrameId = null;
     this.handleResize = this.resize.bind(this);
@@ -35,6 +49,12 @@ export class Game {
     this.resize();
     window.addEventListener("resize", this.handleResize);
     this.restartButton.addEventListener("click", () => window.location.reload());
+    this.upgradeCardsElement.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-upgrade]");
+      if (button && this.isPaused) {
+        this.selectUpgrade(button.dataset.upgrade);
+      }
+    });
 
     this.player = new Player(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2,
       this.config.player);
@@ -75,6 +95,9 @@ export class Game {
     this.canvas.width = Math.round(width * pixelRatio);
     this.canvas.height = Math.round(height * pixelRatio);
     this.context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    this.orbCanvas.width = Math.round(width * pixelRatio);
+    this.orbCanvas.height = Math.round(height * pixelRatio);
+    this.orbContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
     if (this.player) {
       this.player.x = Math.min(width - this.player.width / 2,
@@ -93,10 +116,13 @@ export class Game {
     if (this.shield) {
       this.shield.keepInBounds({ width, height });
     }
+    if (this.lightOrb) {
+      this.drawOrbOverlay(width, height);
+    }
   }
 
   loop(timestamp) {
-    if (!this.isRunning) {
+    if (!this.isRunning || this.isPaused) {
       return;
     }
 
@@ -107,7 +133,7 @@ export class Game {
     this.update(deltaSeconds);
     this.draw(timestamp / 1000);
 
-    if (this.isRunning) {
+    if (this.isRunning && !this.isPaused) {
       this.animationFrameId = window.requestAnimationFrame(this.loop);
     }
   }
@@ -117,6 +143,7 @@ export class Game {
     this.backgroundController.update(deltaSeconds);
     this.player.update(deltaSeconds, this.input, bounds);
     this.enemyController.update(deltaSeconds, this.player, bounds);
+    this.collisionController.resolveEnemyCollisions(this.enemyController.ghosts, bounds);
 
     if (this.shield &&
       this.collisionController.hasCircleCollision(this.player, this.shield)) {
@@ -141,11 +168,11 @@ export class Game {
     }
 
     if (this.lightOrb.update(deltaSeconds)) {
-      const phaseStats = this.phaseController.advance();
-      this.enemyController.startPhase(phaseStats, this.player, bounds);
-      this.spawnShieldForPhase(phaseStats, bounds);
-      this.dialogueController.showNext();
-      this.updatePhaseLabel();
+      if (this.phaseController.currentPhase % 10 === 0) {
+        this.showUpgradeSelection();
+        return;
+      }
+      this.advancePhase(bounds);
     }
   }
 
@@ -153,8 +180,6 @@ export class Game {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     this.drawBackground(width, height);
-    this.enemyController.draw(this.context, this.resources);
-    this.lightOrb.draw(this.context, this.resources);
     if (this.shield) {
       this.shield.draw(this.context, this.resources);
     }
@@ -167,7 +192,91 @@ export class Game {
       this.config.shield
     );
     this.player.drawDashCooldownBar(this.context);
+    this.enemyController.drawBullets(this.context, this.resources);
+    this.enemyController.drawGhosts(this.context, this.resources);
     this.enemyController.drawTargetMarkers(this.context);
+    this.drawOrbOverlay(width, height);
+  }
+
+  drawOrbOverlay(width = this.orbCanvas.clientWidth, height = this.orbCanvas.clientHeight) {
+    this.orbContext.clearRect(0, 0, width, height);
+    this.lightOrb.draw(this.orbContext, this.resources);
+  }
+
+  advancePhase(bounds) {
+    const phaseStats = this.phaseController.advance();
+    this.enemyController.startPhase(phaseStats, this.player, bounds);
+    this.spawnShieldForPhase(phaseStats, bounds);
+    this.dialogueController.showNext();
+    this.updatePhaseLabel();
+  }
+
+  showUpgradeSelection() {
+    this.isPaused = true;
+    const availableUpgrades = [...UPGRADES];
+    for (let index = availableUpgrades.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [availableUpgrades[index], availableUpgrades[swapIndex]] =
+        [availableUpgrades[swapIndex], availableUpgrades[index]];
+    }
+    this.upgradeOptions = availableUpgrades.slice(0, 3);
+    this.upgradeCardsElement.textContent = "";
+
+    for (const upgrade of this.upgradeOptions) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "upgrade-card";
+      button.dataset.upgrade = upgrade.id;
+      const title = document.createElement("h2");
+      title.textContent = upgrade.title;
+      const description = document.createElement("p");
+      description.textContent = upgrade.description;
+      button.append(title, description);
+      this.upgradeCardsElement.append(button);
+    }
+
+    this.upgradeSelectionElement.hidden = false;
+    this.upgradeSelectionElement.classList.add("is-visible");
+    this.upgradeCardsElement.querySelector("button").focus();
+  }
+
+  selectUpgrade(upgradeId) {
+    const upgrade = this.upgradeOptions.find((option) => option.id === upgradeId);
+    if (!upgrade) {
+      throw new Error(`Unknown upgrade selected: "${upgradeId}".`);
+    }
+
+    switch (upgrade.id) {
+      case "speed":
+        this.player.config.speed += 30;
+        break;
+      case "agility":
+        this.player.config.dash.speedMultiplier += 0.5;
+        break;
+      case "stamina":
+        this.player.config.dash.durationSeconds += 0.05;
+        break;
+      case "lungs":
+        this.player.config.dash.cooldownSeconds =
+          Math.max(0, this.player.config.dash.cooldownSeconds - 0.15);
+        break;
+      case "armor":
+        this.config.shield.invulnerabilitySeconds += 1;
+        break;
+      default:
+        throw new Error(`No effect is defined for upgrade "${upgrade.id}".`);
+    }
+
+    this.upgradeSelectionElement.classList.remove("is-visible");
+    this.upgradeSelectionElement.hidden = true;
+    this.upgradeOptions = [];
+    this.isPaused = false;
+    this.advancePhase({
+      width: this.canvas.clientWidth,
+      height: this.canvas.clientHeight
+    });
+    this.previousFrameTime = 0;
+    this.animationFrameId = window.requestAnimationFrame(this.loop);
   }
 
   spawnShieldForPhase(phaseStats, bounds) {

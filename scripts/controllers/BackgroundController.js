@@ -2,6 +2,8 @@ export class BackgroundController {
   constructor(config) {
     this.config = config;
     this.elapsed = 0;
+    this.renderElapsed = 0;
+    this.renderIntervalSeconds = 1 / 15;
     this.canvas = document.createElement("canvas");
     this.canvas.width = config.width;
     this.canvas.height = config.height;
@@ -22,7 +24,11 @@ export class BackgroundController {
 
   update(deltaSeconds) {
     this.elapsed += deltaSeconds;
-    this.renderNoise();
+    this.renderElapsed += deltaSeconds;
+    if (this.renderElapsed >= this.renderIntervalSeconds) {
+      this.renderElapsed %= this.renderIntervalSeconds;
+      this.renderNoise();
+    }
   }
 
   draw(context, width, height) {

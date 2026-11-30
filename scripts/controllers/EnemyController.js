@@ -51,10 +51,13 @@ export class EnemyController {
     this.bullets = this.bullets.filter((bullet) => bullet.active);
   }
 
-  draw(context, resources) {
+  drawBullets(context, resources) {
     for (const bullet of this.bullets) {
       bullet.draw(context, resources);
     }
+  }
+
+  drawGhosts(context, resources) {
     for (const ghost of this.ghosts) {
       ghost.draw(context, resources);
     }

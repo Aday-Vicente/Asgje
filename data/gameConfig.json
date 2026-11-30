@@ -16,18 +16,18 @@
     }
   },
   "player": {
-    "width": 56,
-    "height": 56,
-    "speed": 260,
-    "collisionRadius": 21,
+    "width": 65,
+    "height": 65,
+    "speed": 270,
+    "collisionRadius": 20,
     "spriteScale": 1,
     "animationFrameSeconds": 0.16,
     "walkDust": {
       "spawnIntervalSeconds": 0.075,
       "durationSeconds": 0.65,
       "maxParticles": 24,
-      "size": 14,
-      "opacity": 0.18,
+      "size": 20,
+      "opacity": 0.2,
       "driftSpeed": 24,
       "riseSpeed": 12
     },
@@ -50,8 +50,8 @@
     }
   },
   "lightOrb": {
-    "width": 56,
-    "height": 56,
+    "width": 65,
+    "height": 65,
     "collisionRadius": 20,
     "margin": 56,
     "minPlayerDistance": 300,
@@ -63,8 +63,8 @@
   },
   "shield": {
     "spawnPhase": 18,
-    "width": 48,
-    "height": 48,
+    "width": 65,
+    "height": 65,
     "collisionRadius": 20,
     "margin": 56,
     "maxPlayerDistance": 620,
@@ -74,14 +74,14 @@
       "decreasePerPhase": 10,
       "minimum": 60
     },
-    "invulnerabilitySeconds": 2,
+    "invulnerabilitySeconds": 1,
     "effectScale": 2.2,
     "effectOpacity": 0.22
   },
   "ghost": {
-    "width": 56,
-    "height": 56,
-    "collisionRadius": 21,
+    "width": 65,
+    "height": 65,
+    "collisionRadius": 20,
     "speedPixelsPerSecond": 60,
     "spawnInset": 4,
     "maxSpawnDelaySeconds": 0.5,
@@ -92,9 +92,9 @@
     "targetMarkerOutlineWidth": 2
   },
   "bullet": {
-    "width": 20,
-    "height": 20,
-    "collisionRadius": 7,
+    "width": 25,
+    "height": 25,
+    "collisionRadius": 10,
     "speedPixelsPerSecond": 60,
     "lifespanSeconds": 9,
     "spreadAngleDegrees": 180
