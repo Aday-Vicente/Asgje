@@ -3,6 +3,8 @@ import { Character } from "./Character.js";
 export class Player extends Character {
   constructor(x, y, config) {
     super(x, y, config.width, config.height, config.collisionRadius);
+    this.previousX = x;
+    this.previousY = y;
     this.config = config;
     this.animationTime = 0;
     this.isWalking = false;
@@ -13,13 +15,42 @@ export class Player extends Character {
     this.shieldEffectRemaining = 0;
     this.dashRemaining = 0;
     this.dashCooldownRemaining = 0;
+    this.dashLockoutRemaining = 0;
+    this.backflipRemaining = 0;
+    this.backflipDuration = config.backflip.durationSeconds;
+    this.backflipAnimationElapsed = 0;
+    this.backflipAnimationDuration = 0;
+    this.isBackflipping = false;
+    this.backflipHitEnemies = new Set();
+    this.backflipStunCombo = { hitCount: 0, enemies: new Set() };
     this.dashTrail = [];
     this.lastDirectionX = 1;
     this.lastDirectionY = 0;
   }
 
+  get collisionRadius() {
+    return this.isBackflipping
+      ? this.baseCollisionRadius * this.config.backflip.collisionMultiplier
+      : this.baseCollisionRadius;
+  }
+
+  set collisionRadius(value) {
+    this.baseCollisionRadius = value;
+  }
+
   update(deltaSeconds, input, bounds) {
+    this.previousX = this.x;
+    this.previousY = this.y;
     this.dashCooldownRemaining = Math.max(0, this.dashCooldownRemaining - deltaSeconds);
+    this.dashLockoutRemaining = Math.max(0, this.dashLockoutRemaining - deltaSeconds);
+    this.backflipRemaining = Math.max(0, this.backflipRemaining - deltaSeconds);
+    if (this.backflipAnimationElapsed < this.backflipAnimationDuration) {
+      this.backflipAnimationElapsed = Math.min(
+        this.backflipAnimationDuration,
+        this.backflipAnimationElapsed + deltaSeconds
+      );
+    }
+    this.isBackflipping = this.backflipRemaining > 0;
     this.invulnerabilityRemaining = Math.max(
       0,
       this.invulnerabilityRemaining - deltaSeconds
@@ -42,6 +73,26 @@ export class Player extends Character {
     const direction = input.getMovementVector();
     this.isWalking = direction.x !== 0 || direction.y !== 0;
 
+    if (input.consumeBackflipRequest() && this.backflipRemaining === 0 &&
+      this.dashLockoutRemaining === 0) {
+      this.backflipDuration = this.config.backflip.durationSeconds;
+      this.backflipRemaining = this.backflipDuration;
+      this.backflipAnimationElapsed = 0;
+      const animationTurnSeconds = this.config.backflip.animationTurnSeconds;
+      this.backflipAnimationDuration =
+        Math.ceil(this.backflipDuration / animationTurnSeconds) *
+        animationTurnSeconds;
+      this.isBackflipping = true;
+      this.backflipHitEnemies.clear();
+      this.backflipStunCombo = { hitCount: 0, enemies: new Set() };
+      this.dashRemaining = 0;
+      this.dashLockoutRemaining = this.config.backflip.dashLockoutSeconds;
+      this.dashCooldownRemaining = Math.max(
+        this.dashCooldownRemaining,
+        this.dashLockoutRemaining
+      );
+    }
+
     if (this.isWalking) {
       const length = Math.hypot(direction.x, direction.y);
       direction.x /= length;
@@ -51,7 +102,8 @@ export class Player extends Character {
       this.facingLeft = direction.x < 0;
     }
 
-    if (input.consumeDashRequest() && this.dashCooldownRemaining === 0) {
+    if (input.consumeDashRequest() && this.dashCooldownRemaining === 0 &&
+      this.dashLockoutRemaining === 0 && !this.isBackflipping) {
       this.dashRemaining = this.config.dash.durationSeconds;
       this.dashCooldownRemaining = this.config.dash.cooldownSeconds;
       if (!this.isWalking) {
@@ -74,7 +126,12 @@ export class Player extends Character {
         direction.y = this.lastDirectionY;
       }
       const length = Math.hypot(direction.x, direction.y) || 1;
-      const speed = this.config.speed * (isDashing ? this.config.dash.speedMultiplier : 1);
+      const speed = this.config.speed *
+        (isDashing
+          ? this.config.dash.speedMultiplier
+          : this.dashLockoutRemaining > 0
+            ? this.config.backflip.speedMultiplier
+            : 1);
       this.x += (direction.x / length) * speed * deltaSeconds;
       this.y += (direction.y / length) * speed * deltaSeconds;
       this.facingLeft = direction.x < 0;
@@ -116,7 +173,7 @@ export class Player extends Character {
   }
 
   get isInvulnerable() {
-    return this.isDashing || this.invulnerabilityRemaining > 0;
+    return this.isDashing || this.isBackflipping || this.invulnerabilityRemaining > 0;
   }
 
   grantInvulnerability(durationSeconds) {
@@ -131,7 +188,33 @@ export class Player extends Character {
     this.shieldEffectRemaining = Math.max(this.shieldEffectRemaining, durationSeconds);
   }
 
+  extendShieldProtection(durationSeconds) {
+    this.invulnerabilityRemaining += durationSeconds;
+    this.shieldEffectRemaining += durationSeconds;
+  }
+
+  registerBackflipStun(ghost, combo = this.backflipStunCombo) {
+    if (!ghost.active) {
+      return;
+    }
+
+    combo.hitCount += 1;
+    combo.enemies.add(ghost);
+    this.extendShieldProtection(this.config.backflip.stunShieldSeconds);
+    const stunDuration = combo.hitCount * ghost.config.stunDurationSeconds;
+    for (const stunnedGhost of combo.enemies) {
+      if (stunnedGhost === ghost || stunnedGhost.stunRemaining > 0) {
+        stunnedGhost.extendStunDuration(stunDuration);
+      }
+    }
+  }
+
   refillDash() {
+    this.dashCooldownRemaining = 0;
+  }
+
+  clearBackflipPenalty() {
+    this.dashLockoutRemaining = 0;
     this.dashCooldownRemaining = 0;
   }
 
@@ -145,7 +228,11 @@ export class Player extends Character {
     this.drawSprite(context, image, {
       flipHorizontal: this.facingLeft,
       alpha: blinkOn ? 1 : 0,
-      scale: this.config.spriteScale
+      scale: this.config.spriteScale,
+      rotation: this.backflipAnimationElapsed < this.backflipAnimationDuration
+        ? (this.facingLeft ? 1 : -1) * Math.PI * 2 *
+          this.backflipAnimationElapsed / this.config.backflip.animationTurnSeconds
+        : 0
     });
   }
 
@@ -224,13 +311,20 @@ export class Player extends Character {
 
   drawDashCooldownBar(context) {
     const { cooldownBar, cooldownSeconds } = this.config.dash;
-    if (this.dashCooldownRemaining <= 0 || cooldownSeconds <= 0) {
+    const isLockedOut = this.dashLockoutRemaining > 0;
+    const cooldownRemaining = isLockedOut
+      ? this.dashLockoutRemaining
+      : this.dashCooldownRemaining;
+    const cooldownDuration = isLockedOut
+      ? this.config.backflip.dashLockoutSeconds
+      : cooldownSeconds;
+    if (cooldownRemaining <= 0 || cooldownDuration <= 0) {
       return;
     }
 
     const progress = Math.max(
       0,
-      Math.min(1, 1 - this.dashCooldownRemaining / cooldownSeconds)
+      Math.min(1, 1 - cooldownRemaining / cooldownDuration)
     );
     const x = this.x - cooldownBar.width / 2;
     const y = this.y + this.height / 2 + cooldownBar.offsetY;

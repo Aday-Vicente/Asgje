@@ -1,5 +1,6 @@
 import { Bullet } from "../types/Bullet.js";
 import { Ghost } from "../types/Ghost.js";
+import { CollisionController } from "./CollisionController.js";
 
 export class EnemyController {
   constructor(config, random = Math.random) {
@@ -8,6 +9,7 @@ export class EnemyController {
     this.ghosts = [];
     this.bullets = [];
     this.phaseStats = null;
+    this.collisionController = new CollisionController();
   }
 
   startPhase(phaseStats, player, bounds) {
@@ -37,11 +39,28 @@ export class EnemyController {
       }
 
       ghost.updateMovement(player, followSpeed, ghostDeltaSeconds);
-      this.updateShooting(ghost, player, ghostDeltaSeconds, bulletSpeed);
+      if (ghost.stunRemaining <= 0) {
+        this.updateShooting(ghost, player, ghostDeltaSeconds, bulletSpeed);
+      }
     }
 
     for (const bullet of this.bullets) {
       bullet.update(deltaSeconds);
+      if (bullet.isReflected && bullet.active && bullet.target &&
+        this.collisionController.hasSweptCircleCollision(bullet, bullet.target)) {
+        const speed = Math.hypot(bullet.velocityX, bullet.velocityY) || 1;
+        bullet.target.applyKnockback(
+          bullet.velocityX / speed,
+          bullet.velocityY / speed,
+          bullet.knockbackPower,
+          this.config.ghost.knockbackSpeedPixelsPerSecond
+        );
+        bullet.backflipPlayer?.registerBackflipStun(
+          bullet.target,
+          bullet.backflipStunCombo
+        );
+        bullet.active = false;
+      }
       if (bullet.isOutside(bounds.width, bounds.height, bullet.width) ||
         bullet.remainingLife <= 0) {
         bullet.active = false;
@@ -93,7 +112,8 @@ export class EnemyController {
       ghost.y,
       Math.cos(angle) * speed,
       Math.sin(angle) * speed,
-      this.config.bullet
+      this.config.bullet,
+      ghost
     ));
   }
 

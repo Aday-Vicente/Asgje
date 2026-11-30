@@ -3,6 +3,7 @@ export class InputController {
     this.target = target;
     this.keysDown = new Set();
     this.dashRequested = false;
+    this.backflipRequested = false;
 
     this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleKeyUp = this.handleKeyUp.bind(this);
@@ -24,14 +25,23 @@ export class InputController {
     return requested;
   }
 
+  consumeBackflipRequest() {
+    const requested = this.backflipRequested;
+    this.backflipRequested = false;
+    return requested;
+  }
+
   handleKeyDown(event) {
-    if (["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft"].includes(event.code)) {
+    if (["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "Space"].includes(event.code)) {
       event.preventDefault();
     }
 
     this.keysDown.add(event.code);
     if (event.code === "ShiftLeft" && !event.repeat) {
       this.dashRequested = true;
+    }
+    if (event.code === "Space" && !event.repeat) {
+      this.backflipRequested = true;
     }
   }
 

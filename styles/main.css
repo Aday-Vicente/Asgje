@@ -43,12 +43,12 @@ body {
 
 #orb-canvas {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: 4;
   display: block;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
+  will-change: transform;
 }
 
 #hud {
@@ -181,6 +181,7 @@ body {
 }
 
 .upgrade-card {
+  position: relative;
   min-height: 250px;
   border: 2px solid rgba(255, 255, 255, 0.65);
   border-radius: 16px;
@@ -204,11 +205,51 @@ body {
   font-size: clamp(20px, 3vw, 28px);
 }
 
+.upgrade-card.is-special::before {
+  content: "♛";
+  position: absolute;
+  top: -34px;
+  left: 50%;
+  color: #050505;
+  font-size: 56px;
+  line-height: 1;
+  -webkit-text-stroke: 1.5px #fff;
+  text-shadow: 0 2px 6px #000;
+  transform: translateX(-50%) scaleX(1.45);
+}
+
+.upgrade-card.is-special h2 {
+  animation: special-card-title-pulse 1.2s ease-in-out infinite;
+}
+
 .upgrade-card p {
   margin: 0;
   color: #d3d3da;
   font-size: clamp(15px, 2vw, 18px);
   line-height: 1.4;
+}
+
+.upgrade-card p + p {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+@keyframes special-card-title-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upgrade-card.is-special h2 {
+    animation: none;
+  }
 }
 
 @media (max-width: 640px) {

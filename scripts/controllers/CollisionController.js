@@ -4,6 +4,25 @@ export class CollisionController {
     return distance <= first.collisionRadius + second.collisionRadius;
   }
 
+  hasSweptCircleCollision(moving, stationary) {
+    const startX = (moving.previousX ?? moving.x) -
+      (stationary.previousX ?? stationary.x);
+    const startY = (moving.previousY ?? moving.y) -
+      (stationary.previousY ?? stationary.y);
+    const endX = moving.x - stationary.x;
+    const endY = moving.y - stationary.y;
+    const deltaX = endX - startX;
+    const deltaY = endY - startY;
+    const segmentLengthSquared = deltaX * deltaX + deltaY * deltaY;
+    const progress = segmentLengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1,
+        (-startX * deltaX - startY * deltaY) /
+        segmentLengthSquared));
+    const distance = Math.hypot(startX + deltaX * progress, startY + deltaY * progress);
+    return distance <= moving.collisionRadius + stationary.collisionRadius;
+  }
+
   playerHit(player, ghosts, bullets) {
     if (player.isInvulnerable) {
       return false;
@@ -13,7 +32,8 @@ export class CollisionController {
       return true;
     }
 
-    return bullets.some((bullet) => bullet.active && this.hasCircleCollision(player, bullet));
+    return bullets.some((bullet) => bullet.active && !bullet.isReflected &&
+      this.hasSweptCircleCollision(bullet, player));
   }
 
   resolveEnemyCollisions(ghosts, bounds) {

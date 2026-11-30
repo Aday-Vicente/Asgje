@@ -12,10 +12,18 @@ import { Shield } from "./types/Shield.js";
 
 const UPGRADES = [
   { id: "speed", title: "Shpejtësia", description: "+30 a la velocidad del jugador" },
-  { id: "agility", title: "Shkathtësia", description: "+0,5 al multiplicador de velocidad del dash" },
-  { id: "stamina", title: "Qëndrueshmëria", description: "+0,05 segundos a la duración del dash" },
+  { id: "stamina", title: "Qëndrueshmëria", description: [
+    "+0,5 al multiplicador de velocidad del dash",
+    "+0,05 segundos a la duración del dash"
+  ], special: true },
   { id: "lungs", title: "Mushkëritë", description: "-0,15 segundos al tiempo de recarga del dash" },
-  { id: "armor", title: "Armatura", description: "+1 segundo de invulnerabilidad del escudo" }
+  { id: "armor", title: "Armatura", description: "+0,5 segundos de duración del escudo" },
+  { id: "acrobat", title: "Akrobati", description: "+0,3 segundos a la duración de la voltereta" },
+  { id: "punishment", title: "Ndëshkimi", description: [
+    "+2 de empuje a los enemigos",
+    "+0,5 al multiplicador de colisión de la voltereta"
+  ], special: true },
+  { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer una voltereta" }
 ];
 
 export class Game {
@@ -24,6 +32,8 @@ export class Game {
     this.context = this.canvas.getContext("2d");
     this.orbCanvas = document.querySelector("#orb-canvas");
     this.orbContext = this.orbCanvas.getContext("2d");
+    this.darknessTexture = null;
+    this.glowTexture = null;
     this.phaseElement = document.querySelector("#phase-indicator");
     this.upgradeSelectionElement = document.querySelector("#upgrade-selection");
     this.upgradeCardsElement = document.querySelector("#upgrade-cards");
@@ -46,6 +56,7 @@ export class Game {
   async start() {
     await this.resources.load();
     this.config = this.resources.getData("gameConfig");
+    this.createLightingTextures();
     this.resize();
     window.addEventListener("resize", this.handleResize);
     this.restartButton.addEventListener("click", () => window.location.reload());
@@ -95,8 +106,12 @@ export class Game {
     this.canvas.width = Math.round(width * pixelRatio);
     this.canvas.height = Math.round(height * pixelRatio);
     this.context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    this.orbCanvas.width = Math.round(width * pixelRatio);
-    this.orbCanvas.height = Math.round(height * pixelRatio);
+    const orbWidth = this.config?.lightOrb.width ?? 65;
+    const orbHeight = this.config?.lightOrb.height ?? 65;
+    this.orbCanvas.width = Math.round(orbWidth * pixelRatio);
+    this.orbCanvas.height = Math.round(orbHeight * pixelRatio);
+    this.orbCanvas.style.width = `${orbWidth}px`;
+    this.orbCanvas.style.height = `${orbHeight}px`;
     this.orbContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
     if (this.player) {
@@ -117,7 +132,7 @@ export class Game {
       this.shield.keepInBounds({ width, height });
     }
     if (this.lightOrb) {
-      this.drawOrbOverlay(width, height);
+      this.drawOrbOverlay();
     }
   }
 
@@ -144,6 +159,8 @@ export class Game {
     this.player.update(deltaSeconds, this.input, bounds);
     this.enemyController.update(deltaSeconds, this.player, bounds);
     this.collisionController.resolveEnemyCollisions(this.enemyController.ghosts, bounds);
+    this.reflectBulletsDuringBackflip();
+    this.hitEnemiesDuringBackflip();
 
     if (this.shield &&
       this.collisionController.hasCircleCollision(this.player, this.shield)) {
@@ -153,7 +170,7 @@ export class Game {
 
     if (!this.lightOrb.isMoving &&
       this.collisionController.hasCircleCollision(this.player, this.lightOrb)) {
-      this.player.refillDash();
+      this.player.clearBackflipPenalty();
       this.player.grantInvulnerability(this.config.lightOrb.touchInvulnerabilitySeconds);
       this.lightOrb.relocate(this.player, this.enemyController.ghosts, bounds);
     }
@@ -195,12 +212,70 @@ export class Game {
     this.enemyController.drawBullets(this.context, this.resources);
     this.enemyController.drawGhosts(this.context, this.resources);
     this.enemyController.drawTargetMarkers(this.context);
-    this.drawOrbOverlay(width, height);
+    this.drawOrbOverlay();
   }
 
-  drawOrbOverlay(width = this.orbCanvas.clientWidth, height = this.orbCanvas.clientHeight) {
+  drawOrbOverlay() {
+    const { width, height, x, y } = this.lightOrb;
+    const left = x - width / 2;
+    const top = y - height / 2;
     this.orbContext.clearRect(0, 0, width, height);
+    this.orbCanvas.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+    this.orbContext.save();
+    this.orbContext.translate(-left, -top);
     this.lightOrb.draw(this.orbContext, this.resources);
+    this.orbContext.restore();
+  }
+
+  reflectBulletsDuringBackflip() {
+    if (!this.player.isBackflipping) {
+      return;
+    }
+
+    for (const bullet of this.enemyController.bullets) {
+      if (bullet.active && !bullet.isReflected &&
+        this.collisionController.hasSweptCircleCollision(bullet, this.player)) {
+        bullet.reflect(
+          bullet.owner,
+          this.player.config.backflip.knockbackPower,
+          this.player
+        );
+      }
+    }
+  }
+
+  hitEnemiesDuringBackflip() {
+    if (!this.player.isBackflipping) {
+      return;
+    }
+
+    for (const ghost of this.enemyController.ghosts) {
+      if (!ghost.active || !ghost.isSpawned ||
+        this.player.backflipHitEnemies.has(ghost) ||
+        !this.collisionController.hasCircleCollision(this.player, ghost)) {
+        continue;
+      }
+
+      let directionX = ghost.x - this.player.x;
+      let directionY = ghost.y - this.player.y;
+      const distance = Math.hypot(directionX, directionY);
+      if (distance === 0) {
+        directionX = this.player.facingLeft ? -1 : 1;
+        directionY = 0;
+      } else {
+        directionX /= distance;
+        directionY /= distance;
+      }
+
+      ghost.applyKnockback(
+        directionX,
+        directionY,
+        this.player.config.backflip.knockbackPower,
+        this.config.ghost.knockbackSpeedPixelsPerSecond
+      );
+      this.player.registerBackflipStun(ghost);
+      this.player.backflipHitEnemies.add(ghost);
+    }
   }
 
   advancePhase(bounds) {
@@ -226,12 +301,21 @@ export class Game {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "upgrade-card";
+      if (upgrade.special) {
+        button.classList.add("is-special");
+      }
       button.dataset.upgrade = upgrade.id;
       const title = document.createElement("h2");
       title.textContent = upgrade.title;
-      const description = document.createElement("p");
-      description.textContent = upgrade.description;
-      button.append(title, description);
+      const descriptions = Array.isArray(upgrade.description)
+        ? upgrade.description
+        : [upgrade.description];
+      button.append(title);
+      for (const descriptionText of descriptions) {
+        const description = document.createElement("p");
+        description.textContent = descriptionText;
+        button.append(description);
+      }
       this.upgradeCardsElement.append(button);
     }
 
@@ -250,10 +334,8 @@ export class Game {
       case "speed":
         this.player.config.speed += 30;
         break;
-      case "agility":
-        this.player.config.dash.speedMultiplier += 0.5;
-        break;
       case "stamina":
+        this.player.config.dash.speedMultiplier += 0.5;
         this.player.config.dash.durationSeconds += 0.05;
         break;
       case "lungs":
@@ -261,7 +343,22 @@ export class Game {
           Math.max(0, this.player.config.dash.cooldownSeconds - 0.15);
         break;
       case "armor":
-        this.config.shield.invulnerabilitySeconds += 1;
+        this.config.shield.invulnerabilitySeconds += 0.5;
+        break;
+      case "acrobat":
+        this.player.config.backflip.durationSeconds += 0.3;
+        break;
+      case "punishment":
+        this.player.config.backflip.knockbackPower += 2;
+        this.player.config.backflip.collisionMultiplier += 0.5;
+        break;
+      case "recovery":
+        this.player.config.backflip.dashLockoutSeconds =
+          Math.max(0, this.player.config.backflip.dashLockoutSeconds - 1);
+        this.player.dashLockoutRemaining =
+          Math.max(0, this.player.dashLockoutRemaining - 1);
+        this.player.dashCooldownRemaining =
+          Math.max(0, this.player.dashCooldownRemaining - 1);
         break;
       default:
         throw new Error(`No effect is defined for upgrade "${upgrade.id}".`);
@@ -302,39 +399,73 @@ export class Game {
   drawBackground(width, height) {
     const context = this.context;
     const radius = this.config.lightOrb.illuminationRadius;
-    const gradient = context.createRadialGradient(
-      this.lightOrb.x,
-      this.lightOrb.y,
-      0,
-      this.lightOrb.x,
-      this.lightOrb.y,
-      radius
-    );
-
-    gradient.addColorStop(0, `rgba(0, 0, 0, ${this.config.canvas.darknessCenterAlpha})`);
-    gradient.addColorStop(1, `rgba(0, 0, 0, ${this.config.canvas.darknessEdgeAlpha})`);
     context.fillStyle = this.config.canvas.backgroundColor;
     context.fillRect(0, 0, width, height);
-    context.fillStyle = gradient;
+    context.fillStyle =
+      `rgba(0, 0, 0, ${this.config.canvas.darknessEdgeAlpha})`;
     context.fillRect(0, 0, width, height);
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    context.drawImage(
+      this.darknessTexture,
+      this.lightOrb.x - radius,
+      this.lightOrb.y - radius,
+      radius * 2,
+      radius * 2
+    );
+    context.restore();
     this.backgroundController.draw(context, width, height);
 
-    const glow = context.createRadialGradient(
-      this.lightOrb.x,
-      this.lightOrb.y,
-      0,
-      this.lightOrb.x,
-      this.lightOrb.y,
-      radius
-    );
-    glow.addColorStop(0, "rgba(255, 255, 255, 0.08)");
-    glow.addColorStop(0.38, "rgba(255, 255, 255, 0.03)");
-    glow.addColorStop(1, "rgba(255, 255, 255, 0)");
     context.save();
     context.globalCompositeOperation = "screen";
-    context.fillStyle = glow;
-    context.fillRect(0, 0, width, height);
+    context.drawImage(
+      this.glowTexture,
+      this.lightOrb.x - radius,
+      this.lightOrb.y - radius,
+      radius * 2,
+      radius * 2
+    );
     context.restore();
+  }
+
+  createLightingTextures() {
+    const textureSize = 512;
+    const radius = textureSize / 2;
+    const createTexture = (stops) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = textureSize;
+      canvas.height = textureSize;
+      const context = canvas.getContext("2d");
+      const gradient = context.createRadialGradient(radius, radius, 0, radius, radius, radius);
+      for (const [position, color] of stops) {
+        gradient.addColorStop(position, color);
+      }
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, textureSize, textureSize);
+      return canvas;
+    };
+
+    this.darknessTexture = document.createElement("canvas");
+    this.darknessTexture.width = textureSize;
+    this.darknessTexture.height = textureSize;
+    const darknessContext = this.darknessTexture.getContext("2d");
+    darknessContext.fillStyle = this.config.canvas.backgroundColor;
+    darknessContext.fillRect(0, 0, textureSize, textureSize);
+    const darknessCutout = darknessContext.createRadialGradient(
+      radius, radius, 0, radius, radius, radius
+    );
+    const darknessDifference = this.config.canvas.darknessEdgeAlpha -
+      this.config.canvas.darknessCenterAlpha;
+    darknessCutout.addColorStop(0, `rgba(0, 0, 0, ${darknessDifference})`);
+    darknessCutout.addColorStop(1, "rgba(0, 0, 0, 0)");
+    darknessContext.globalCompositeOperation = "destination-in";
+    darknessContext.fillStyle = darknessCutout;
+    darknessContext.fillRect(0, 0, textureSize, textureSize);
+    this.glowTexture = createTexture([
+      [0, "rgba(255, 255, 255, 0.08)"],
+      [0.38, "rgba(255, 255, 255, 0.03)"],
+      [1, "rgba(255, 255, 255, 0)"]
+    ]);
   }
 
   updatePhaseLabel() {

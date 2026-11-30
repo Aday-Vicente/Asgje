@@ -31,6 +31,15 @@
       "driftSpeed": 24,
       "riseSpeed": 12
     },
+    "backflip": {
+      "durationSeconds": 0.3,
+      "animationTurnSeconds": 0.3,
+      "speedMultiplier": 0.5,
+      "collisionMultiplier": 2,
+      "dashLockoutSeconds": 3,
+      "knockbackPower": 4,
+      "stunShieldSeconds": 0.3
+    },
     "dash": {
       "speedMultiplier": 3.5,
       "durationSeconds": 0.15,
@@ -74,7 +83,7 @@
       "decreasePerPhase": 10,
       "minimum": 60
     },
-    "invulnerabilitySeconds": 1,
+    "invulnerabilitySeconds": 1.5,
     "effectScale": 2.2,
     "effectOpacity": 0.22
   },
@@ -87,6 +96,9 @@
     "maxSpawnDelaySeconds": 0.5,
     "spawnTargetSpeedMultiplier": 2,
     "spawnTargetArrivalRadius": 12,
+    "knockbackDurationSeconds": 0.22,
+    "knockbackSpeedPixelsPerSecond": 180,
+    "stunDurationSeconds": 0.5,
     "targetMarkerSize": 18,
     "targetMarkerLineWidth": 3,
     "targetMarkerOutlineWidth": 2
@@ -94,7 +106,7 @@
   "bullet": {
     "width": 25,
     "height": 25,
-    "collisionRadius": 10,
+    "collisionRadius": 7,
     "speedPixelsPerSecond": 60,
     "lifespanSeconds": 9,
     "spreadAngleDegrees": 180
