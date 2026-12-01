@@ -7,6 +7,11 @@ export class Player extends Character {
     this.previousX = x;
     this.previousY = y;
     this.config = config;
+    this.baseWidth = config.width;
+    this.baseHeight = config.height;
+    this.originalCollisionRadius = config.collisionRadius;
+    this.mushroomAvailable = false;
+    this.mushroomAnimationElapsed = null;
     this.animationTime = 0;
     this.isWalking = false;
     this.isDashing = false;
@@ -45,6 +50,7 @@ export class Player extends Character {
   update(deltaSeconds, input, bounds) {
     this.previousX = this.x;
     this.previousY = this.y;
+    this.updateMushroomAnimation(deltaSeconds);
     updateStunParticles(this, deltaSeconds, this.stunRemaining > 0);
     this.stunRemaining = Math.max(0, this.stunRemaining - deltaSeconds);
     this.dashCooldownRemaining = Math.max(0, this.dashCooldownRemaining - deltaSeconds);
@@ -91,22 +97,7 @@ export class Player extends Character {
 
     if (input.consumeBackflipRequest() && this.backflipRemaining === 0 &&
       this.dashLockoutRemaining === 0) {
-      this.backflipDuration = this.config.backflip.durationSeconds;
-      this.backflipRemaining = this.backflipDuration;
-      this.backflipAnimationElapsed = 0;
-      const animationTurnSeconds = this.config.backflip.animationTurnSeconds;
-      this.backflipAnimationDuration =
-        Math.ceil(this.backflipDuration / animationTurnSeconds) *
-        animationTurnSeconds;
-      this.isBackflipping = true;
-      this.backflipHitEnemies.clear();
-      this.backflipStunCombo = { hitCount: 0, enemies: new Set() };
-      this.dashRemaining = 0;
-      this.dashLockoutRemaining = this.config.backflip.dashLockoutSeconds;
-      this.dashCooldownRemaining = Math.max(
-        this.dashCooldownRemaining,
-        this.dashLockoutRemaining
-      );
+      this.startBackflip();
     }
 
     if (this.isWalking) {
@@ -190,6 +181,69 @@ export class Player extends Character {
 
   get isInvulnerable() {
     return this.isDashing || this.isBackflipping || this.invulnerabilityRemaining > 0;
+  }
+
+  activateMushroom() {
+    this.mushroomAvailable = true;
+    this.mushroomAnimationElapsed = null;
+    this.setMushroomScale(2);
+  }
+
+  takeMushroomDamage() {
+    if (!this.mushroomAvailable) {
+      return false;
+    }
+
+    this.mushroomAvailable = false;
+    this.mushroomAnimationElapsed = 0;
+    this.grantInvulnerability(this.config.mushroom.invulnerabilitySeconds);
+    this.startBackflip(false);
+    return true;
+  }
+
+  startBackflip(applyPenalty = true) {
+    this.backflipDuration = this.config.backflip.durationSeconds;
+    this.backflipRemaining = this.backflipDuration;
+    this.backflipAnimationElapsed = 0;
+    const animationTurnSeconds = this.config.backflip.animationTurnSeconds;
+    this.backflipAnimationDuration =
+      Math.ceil(this.backflipDuration / animationTurnSeconds) *
+      animationTurnSeconds;
+    this.isBackflipping = true;
+    this.backflipHitEnemies.clear();
+    this.backflipStunCombo = { hitCount: 0, enemies: new Set() };
+    this.dashRemaining = 0;
+
+    if (applyPenalty) {
+      this.dashLockoutRemaining = this.config.backflip.dashLockoutSeconds;
+      this.dashCooldownRemaining = Math.max(
+        this.dashCooldownRemaining,
+        this.dashLockoutRemaining
+      );
+    }
+  }
+
+  updateMushroomAnimation(deltaSeconds) {
+    if (this.mushroomAnimationElapsed === null) {
+      return;
+    }
+
+    this.mushroomAnimationElapsed = Math.min(
+      this.config.mushroom.shrinkDurationSeconds,
+      this.mushroomAnimationElapsed + deltaSeconds
+    );
+    const progress = this.mushroomAnimationElapsed /
+      this.config.mushroom.shrinkDurationSeconds;
+    this.setMushroomScale(1.5 + 0.5 * Math.cos(Math.PI * 3 * progress));
+    if (progress >= 1) {
+      this.mushroomAnimationElapsed = null;
+    }
+  }
+
+  setMushroomScale(scale) {
+    this.width = this.baseWidth * scale;
+    this.height = this.baseHeight * scale;
+    this.baseCollisionRadius = this.originalCollisionRadius * scale;
   }
 
   grantInvulnerability(durationSeconds) {

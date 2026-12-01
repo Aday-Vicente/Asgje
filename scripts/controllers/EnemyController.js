@@ -108,7 +108,9 @@ export class EnemyController {
         width: this.config.ghost.width * this.config.boss.sizeMultiplier,
         height: this.config.ghost.height * this.config.boss.sizeMultiplier,
         collisionRadius: this.config.ghost.collisionRadius *
-          this.config.boss.sizeMultiplier
+          this.config.boss.sizeMultiplier,
+        speedPixelsPerSecond: this.config.ghost.speedPixelsPerSecond *
+          (this.phaseStats.bossSpeedMultiplier ?? 1)
       }
       : this.config.ghost;
     const side = Math.floor(this.random() * 4);

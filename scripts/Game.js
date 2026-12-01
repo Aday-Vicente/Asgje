@@ -25,8 +25,15 @@ const UPGRADES = [
     "+0,5 al multiplicador de colisión de la voltereta"
   ], special: true },
   { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer una voltereta" },
-  { id: "satisfaction", title: "Kënaqësia", description: "+0,15 al escudo por cada enemigo aturdido con la voltereta" },
-  { id: "sacrifice", title: "Sakrifica", description: "-1 enemigo en la próxima ronda" }
+  { id: "satisfaction", title: "Kënaqësia", description: "+0,25 al escudo por cada enemigo aturdido con la voltereta" },
+  { id: "sacrifice", title: "Sakrifica", description: [
+    "-1 enemigo en la próxima ronda",
+    "-50% de velocidad del jefe"
+  ], special: true },
+  { id: "mushroom", title: "Kërpudha", description: [
+    "Duplica el tamaño del jugador",
+    "Absorbe un golpe: se encoge y activa un backflip automático sin penalización"
+  ] }
 ];
 
 export class Game {
@@ -49,8 +56,10 @@ export class Game {
     this.collisionController = new CollisionController();
     this.shield = null;
     this.removeOneEnemyNextPhase = false;
+    this.bossSpeedMultiplier = 1;
     this.bossChallengeActive = false;
     this.bossWaitRemaining = 0;
+    this.hitPauseRemaining = 0;
     this.isRunning = false;
     this.isPaused = false;
     this.upgradeOptions = [];
@@ -163,6 +172,13 @@ export class Game {
   }
 
   update(deltaSeconds) {
+    if (this.hitPauseRemaining > 0) {
+      const pauseDeltaSeconds = Math.min(deltaSeconds, this.hitPauseRemaining);
+      this.hitPauseRemaining = Math.max(0, this.hitPauseRemaining - deltaSeconds);
+      this.player.updateMushroomAnimation(pauseDeltaSeconds);
+      return;
+    }
+
     const bounds = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
     this.backgroundController.update(deltaSeconds);
     this.updateBossChallenge(deltaSeconds, bounds);
@@ -202,6 +218,10 @@ export class Game {
       this.enemyController.ghosts,
       this.enemyController.bullets
     )) {
+      if (this.player.takeMushroomDamage()) {
+        this.hitPauseRemaining = this.config.player.mushroom.hitPauseSeconds;
+        return;
+      }
       this.endGame();
       return;
     }
@@ -308,13 +328,13 @@ export class Game {
   }
 
   beginPhase(phaseStats, bounds) {
-    let adjustedStats = phaseStats;
+    let adjustedStats = { ...phaseStats };
     if (this.removeOneEnemyNextPhase && !phaseStats.isBoss) {
-      adjustedStats = {
-        ...phaseStats,
-        spawn: Math.max(0, phaseStats.spawn - 1)
-      };
+      adjustedStats.spawn = Math.max(0, phaseStats.spawn - 1);
       this.removeOneEnemyNextPhase = false;
+    }
+    if (phaseStats.isBoss) {
+      adjustedStats.bossSpeedMultiplier = this.bossSpeedMultiplier;
     }
     this.enemyController.startPhase(adjustedStats, this.player, bounds);
     this.bossLaserController.clear();
@@ -451,10 +471,14 @@ export class Game {
           Math.max(0, this.player.dashCooldownRemaining - 1);
         break;
       case "satisfaction":
-        this.player.config.backflip.stunShieldSeconds += 0.15;
+        this.player.config.backflip.stunShieldSeconds += 0.25;
         break;
       case "sacrifice":
         this.removeOneEnemyNextPhase = true;
+        this.bossSpeedMultiplier *= 0.5;
+        break;
+      case "mushroom":
+        this.player.activateMushroom();
         break;
       default:
         throw new Error(`No effect is defined for upgrade "${upgrade.id}".`);

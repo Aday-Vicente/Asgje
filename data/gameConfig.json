@@ -40,6 +40,11 @@
       "knockbackPower": 4,
       "stunShieldSeconds": 0
     },
+    "mushroom": {
+      "shrinkDurationSeconds": 0.75,
+      "hitPauseSeconds": 0.75,
+      "invulnerabilitySeconds": 0.65
+    },
     "dash": {
       "speedMultiplier": 3.5,
       "durationSeconds": 0.15,
