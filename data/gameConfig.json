@@ -76,7 +76,7 @@
     "illuminationRadius": 700
   },
   "shield": {
-    "spawnPhase": 18,
+    "spawnPhase": 15,
     "width": 65,
     "height": 65,
     "collisionRadius": 20,
