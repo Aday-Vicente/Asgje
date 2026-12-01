@@ -32,13 +32,13 @@
       "riseSpeed": 12
     },
     "backflip": {
-      "durationSeconds": 0.3,
-      "animationTurnSeconds": 0.3,
+      "durationSeconds": 0.2,
+      "animationTurnSeconds": 0.2,
       "speedMultiplier": 0.5,
       "collisionMultiplier": 2,
-      "dashLockoutSeconds": 3,
+      "dashLockoutSeconds": 4,
       "knockbackPower": 4,
-      "stunShieldSeconds": 0.3
+      "stunShieldSeconds": 0
     },
     "dash": {
       "speedMultiplier": 3.5,
@@ -103,10 +103,19 @@
     "targetMarkerLineWidth": 3,
     "targetMarkerOutlineWidth": 2
   },
+  "boss": {
+    "phaseInterval": 15,
+    "lightOrbDelaySeconds": 10,
+    "laserSpawnIntervalSeconds": 1.5,
+    "laserStunSeconds": 0.5,
+    "laserWidth": 2,
+    "laserWarningSeconds": 0.35,
+    "sizeMultiplier": 3
+  },
   "bullet": {
-    "width": 25,
-    "height": 25,
-    "collisionRadius": 7,
+    "width": 30,
+    "height": 30,
+    "collisionRadius": 8,
     "speedPixelsPerSecond": 60,
     "lifespanSeconds": 9,
     "spreadAngleDegrees": 180

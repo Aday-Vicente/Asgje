@@ -1,7 +1,8 @@
 export class PhaseController {
-  constructor(stats, shieldConfig) {
+  constructor(stats, shieldConfig, bossConfig) {
     this.stats = stats;
     this.shieldConfig = shieldConfig;
+    this.bossConfig = bossConfig;
     this.currentPhase = 1;
   }
 
@@ -11,9 +12,11 @@ export class PhaseController {
   }
 
   getStats() {
+    const isBoss = this.currentPhase % this.bossConfig.phaseInterval === 0;
     return {
       phase: this.currentPhase,
-      spawn: this.calculate("spawn"),
+      spawn: isBoss ? 1 : this.calculate("spawn"),
+      isBoss,
       followSpeed: this.calculate("followSpeed"),
       burstShot: this.calculate("burstShot"),
       bulletSpeed: this.calculate("bulletSpeed"),

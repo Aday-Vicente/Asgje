@@ -1,5 +1,6 @@
 import { CollisionController } from "./controllers/CollisionController.js";
 import { BackgroundController } from "./controllers/BackgroundController.js";
+import { BossLaserController } from "./controllers/BossLaserController.js";
 import { DialogueController } from "./controllers/DialogueController.js";
 import { EnemyController } from "./controllers/EnemyController.js";
 import { InputController } from "./controllers/InputController.js";
@@ -13,17 +14,19 @@ import { Shield } from "./types/Shield.js";
 const UPGRADES = [
   { id: "speed", title: "Shpejtësia", description: "+30 a la velocidad del jugador" },
   { id: "stamina", title: "Qëndrueshmëria", description: [
-    "+0,5 al multiplicador de velocidad del dash",
+    "+0,25 al multiplicador de velocidad del dash",
     "+0,05 segundos a la duración del dash"
   ], special: true },
-  { id: "lungs", title: "Mushkëritë", description: "-0,15 segundos al tiempo de recarga del dash" },
+  { id: "lungs", title: "Mushkëritë", description: "-0,2 segundos al tiempo de recarga del dash" },
   { id: "armor", title: "Armatura", description: "+0,5 segundos de duración del escudo" },
-  { id: "acrobat", title: "Akrobati", description: "+0,3 segundos a la duración de la voltereta" },
+  { id: "acrobat", title: "Akrobati", description: "+0,2 segundos a la duración de la voltereta" },
   { id: "punishment", title: "Ndëshkimi", description: [
     "+2 de empuje a los enemigos",
     "+0,5 al multiplicador de colisión de la voltereta"
   ], special: true },
-  { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer una voltereta" }
+  { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer una voltereta" },
+  { id: "satisfaction", title: "Kënaqësia", description: "+0,15 al escudo por cada enemigo aturdido con la voltereta" },
+  { id: "sacrifice", title: "Sakrifica", description: "-1 enemigo en la próxima ronda" }
 ];
 
 export class Game {
@@ -35,6 +38,7 @@ export class Game {
     this.darknessTexture = null;
     this.glowTexture = null;
     this.phaseElement = document.querySelector("#phase-indicator");
+    this.bossTimerElement = document.querySelector("#boss-timer");
     this.upgradeSelectionElement = document.querySelector("#upgrade-selection");
     this.upgradeCardsElement = document.querySelector("#upgrade-cards");
     this.gameOverElement = document.querySelector("#game-over");
@@ -44,6 +48,9 @@ export class Game {
     this.input = new InputController();
     this.collisionController = new CollisionController();
     this.shield = null;
+    this.removeOneEnemyNextPhase = false;
+    this.bossChallengeActive = false;
+    this.bossWaitRemaining = 0;
     this.isRunning = false;
     this.isPaused = false;
     this.upgradeOptions = [];
@@ -56,6 +63,7 @@ export class Game {
   async start() {
     await this.resources.load();
     this.config = this.resources.getData("gameConfig");
+    this.bossLaserController = new BossLaserController(this.config.boss);
     this.createLightingTextures();
     this.resize();
     window.addEventListener("resize", this.handleResize);
@@ -72,7 +80,8 @@ export class Game {
     this.backgroundController = new BackgroundController(this.config.canvas.noise);
     this.phaseController = new PhaseController(
       this.resources.getData("ghostStats"),
-      this.config.shield
+      this.config.shield,
+      this.config.boss
     );
     this.lightOrb = new LightOrb(0, 0, this.config.lightOrb);
     const initialPhaseStats = this.phaseController.getStats();
@@ -84,7 +93,7 @@ export class Game {
     this.lightOrb.x = initialOrbPosition.x;
     this.lightOrb.y = initialOrbPosition.y;
     this.enemyController = new EnemyController(this.config);
-    this.enemyController.startPhase(initialPhaseStats, this.player, {
+    this.beginPhase(initialPhaseStats, {
       width: this.canvas.clientWidth,
       height: this.canvas.clientHeight
     });
@@ -156,11 +165,19 @@ export class Game {
   update(deltaSeconds) {
     const bounds = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
     this.backgroundController.update(deltaSeconds);
+    this.updateBossChallenge(deltaSeconds, bounds);
     this.player.update(deltaSeconds, this.input, bounds);
     this.enemyController.update(deltaSeconds, this.player, bounds);
     this.collisionController.resolveEnemyCollisions(this.enemyController.ghosts, bounds);
     this.reflectBulletsDuringBackflip();
     this.hitEnemiesDuringBackflip();
+
+    if (this.bossChallengeActive &&
+      this.bossLaserController.hasNewPlayerCollision(this.player, bounds) &&
+      !this.player.isInvulnerable &&
+      this.player.stunRemaining <= 0) {
+      this.player.stun(this.config.boss.laserStunSeconds);
+    }
 
     if (this.shield &&
       this.collisionController.hasCircleCollision(this.player, this.shield)) {
@@ -168,8 +185,13 @@ export class Game {
       this.shield = null;
     }
 
-    if (!this.lightOrb.isMoving &&
+    if (this.lightOrb.active && !this.lightOrb.isMoving &&
       this.collisionController.hasCircleCollision(this.player, this.lightOrb)) {
+      if (this.bossChallengeActive) {
+        this.bossChallengeActive = false;
+        this.bossLaserController.clear();
+        this.bossTimerElement.hidden = true;
+      }
       this.player.clearBackflipPenalty();
       this.player.grantInvulnerability(this.config.lightOrb.touchInvulnerabilitySeconds);
       this.lightOrb.relocate(this.player, this.enemyController.ghosts, bounds);
@@ -184,7 +206,7 @@ export class Game {
       return;
     }
 
-    if (this.lightOrb.update(deltaSeconds)) {
+    if (this.lightOrb.active && this.lightOrb.update(deltaSeconds)) {
       if (this.phaseController.currentPhase % 10 === 0) {
         this.showUpgradeSelection();
         return;
@@ -197,6 +219,9 @@ export class Game {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     this.drawBackground(width, height);
+    if (this.bossChallengeActive) {
+      this.bossLaserController.draw(this.context, { width, height });
+    }
     if (this.shield) {
       this.shield.draw(this.context, this.resources);
     }
@@ -235,11 +260,7 @@ export class Game {
     for (const bullet of this.enemyController.bullets) {
       if (bullet.active && !bullet.isReflected &&
         this.collisionController.hasSweptCircleCollision(bullet, this.player)) {
-        bullet.reflect(
-          bullet.owner,
-          this.player.config.backflip.knockbackPower,
-          this.player
-        );
+        bullet.reflect(this.player);
       }
     }
   }
@@ -280,10 +301,79 @@ export class Game {
 
   advancePhase(bounds) {
     const phaseStats = this.phaseController.advance();
-    this.enemyController.startPhase(phaseStats, this.player, bounds);
+    this.beginPhase(phaseStats, bounds);
     this.spawnShieldForPhase(phaseStats, bounds);
     this.dialogueController.showNext();
     this.updatePhaseLabel();
+  }
+
+  beginPhase(phaseStats, bounds) {
+    let adjustedStats = phaseStats;
+    if (this.removeOneEnemyNextPhase && !phaseStats.isBoss) {
+      adjustedStats = {
+        ...phaseStats,
+        spawn: Math.max(0, phaseStats.spawn - 1)
+      };
+      this.removeOneEnemyNextPhase = false;
+    }
+    this.enemyController.startPhase(adjustedStats, this.player, bounds);
+    this.bossLaserController.clear();
+    this.bossChallengeActive = phaseStats.isBoss;
+    this.bossWaitRemaining = phaseStats.isBoss
+      ? this.config.boss.lightOrbDelaySeconds
+      : 0;
+
+    if (phaseStats.isBoss) {
+      this.lightOrb.active = false;
+      this.lightOrb.destination = null;
+      this.lightOrb.moveStart = null;
+      this.lightOrb.moveElapsed = 0;
+      this.bossLaserController.start();
+      this.bossTimerElement.hidden = false;
+      this.updateBossTimer();
+      return;
+    }
+
+    this.lightOrb.active = true;
+    this.bossTimerElement.hidden = true;
+  }
+
+  updateBossChallenge(deltaSeconds, bounds) {
+    if (!this.bossChallengeActive) {
+      return;
+    }
+
+    this.bossLaserController.update(deltaSeconds, bounds, this.player);
+    if (this.bossWaitRemaining <= 0) {
+      return;
+    }
+
+    if (this.bossWaitRemaining <= deltaSeconds + Number.EPSILON) {
+      this.bossWaitRemaining = 0;
+    } else {
+      this.bossWaitRemaining -= deltaSeconds;
+    }
+
+    if (this.bossWaitRemaining > 0) {
+      this.updateBossTimer();
+      return;
+    }
+
+    const position = this.lightOrb.findDestination(
+      this.player,
+      this.enemyController.ghosts,
+      bounds
+    );
+    this.lightOrb.x = position.x;
+    this.lightOrb.y = position.y;
+    this.lightOrb.active = true;
+    this.bossLaserController.stopSpawning();
+    this.bossTimerElement.hidden = true;
+  }
+
+  updateBossTimer() {
+    this.bossTimerElement.textContent =
+      `Llamba shfaqet pas: ${Math.ceil(this.bossWaitRemaining)}s`;
   }
 
   showUpgradeSelection() {
@@ -335,18 +425,18 @@ export class Game {
         this.player.config.speed += 30;
         break;
       case "stamina":
-        this.player.config.dash.speedMultiplier += 0.5;
+        this.player.config.dash.speedMultiplier += 0.25;
         this.player.config.dash.durationSeconds += 0.05;
         break;
       case "lungs":
         this.player.config.dash.cooldownSeconds =
-          Math.max(0, this.player.config.dash.cooldownSeconds - 0.15);
+          Math.max(0, this.player.config.dash.cooldownSeconds - 0.2);
         break;
       case "armor":
         this.config.shield.invulnerabilitySeconds += 0.5;
         break;
       case "acrobat":
-        this.player.config.backflip.durationSeconds += 0.3;
+        this.player.config.backflip.durationSeconds += 0.2;
         break;
       case "punishment":
         this.player.config.backflip.knockbackPower += 2;
@@ -359,6 +449,12 @@ export class Game {
           Math.max(0, this.player.dashLockoutRemaining - 1);
         this.player.dashCooldownRemaining =
           Math.max(0, this.player.dashCooldownRemaining - 1);
+        break;
+      case "satisfaction":
+        this.player.config.backflip.stunShieldSeconds += 0.15;
+        break;
+      case "sacrifice":
+        this.removeOneEnemyNextPhase = true;
         break;
       default:
         throw new Error(`No effect is defined for upgrade "${upgrade.id}".`);
@@ -404,28 +500,32 @@ export class Game {
     context.fillStyle =
       `rgba(0, 0, 0, ${this.config.canvas.darknessEdgeAlpha})`;
     context.fillRect(0, 0, width, height);
-    context.save();
-    context.globalCompositeOperation = "lighter";
-    context.drawImage(
-      this.darknessTexture,
-      this.lightOrb.x - radius,
-      this.lightOrb.y - radius,
-      radius * 2,
-      radius * 2
-    );
-    context.restore();
+    if (this.lightOrb.active) {
+      context.save();
+      context.globalCompositeOperation = "lighter";
+      context.drawImage(
+        this.darknessTexture,
+        this.lightOrb.x - radius,
+        this.lightOrb.y - radius,
+        radius * 2,
+        radius * 2
+      );
+      context.restore();
+    }
     this.backgroundController.draw(context, width, height);
 
-    context.save();
-    context.globalCompositeOperation = "screen";
-    context.drawImage(
-      this.glowTexture,
-      this.lightOrb.x - radius,
-      this.lightOrb.y - radius,
-      radius * 2,
-      radius * 2
-    );
-    context.restore();
+    if (this.lightOrb.active) {
+      context.save();
+      context.globalCompositeOperation = "screen";
+      context.drawImage(
+        this.glowTexture,
+        this.lightOrb.x - radius,
+        this.lightOrb.y - radius,
+        radius * 2,
+        radius * 2
+      );
+      context.restore();
+    }
   }
 
   createLightingTextures() {
@@ -469,7 +569,9 @@ export class Game {
   }
 
   updatePhaseLabel() {
-    this.phaseElement.textContent = `Faza ${this.phaseController.currentPhase}`;
+    const phase = this.phaseController.currentPhase;
+    const isBoss = phase % this.config.boss.phaseInterval === 0;
+    this.phaseElement.textContent = `Faza ${phase}${isBoss ? " · BOSI" : ""}`;
   }
 
   endGame() {

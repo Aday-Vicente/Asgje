@@ -1,6 +1,5 @@
 import { Bullet } from "../types/Bullet.js";
 import { Ghost } from "../types/Ghost.js";
-import { CollisionController } from "./CollisionController.js";
 
 export class EnemyController {
   constructor(config, random = Math.random) {
@@ -9,7 +8,6 @@ export class EnemyController {
     this.ghosts = [];
     this.bullets = [];
     this.phaseStats = null;
-    this.collisionController = new CollisionController();
   }
 
   startPhase(phaseStats, player, bounds) {
@@ -27,8 +25,6 @@ export class EnemyController {
       return;
     }
 
-    const followSpeed = this.phaseStats.followSpeed *
-      this.config.ghost.speedPixelsPerSecond;
     const bulletSpeed = this.phaseStats.bulletSpeed *
       this.config.bullet.speedPixelsPerSecond;
 
@@ -38,7 +34,11 @@ export class EnemyController {
         continue;
       }
 
-      ghost.updateMovement(player, followSpeed, ghostDeltaSeconds);
+      ghost.updateMovement(
+        player,
+        this.phaseStats.followSpeed * ghost.config.speedPixelsPerSecond,
+        ghostDeltaSeconds
+      );
       if (ghost.stunRemaining <= 0) {
         this.updateShooting(ghost, player, ghostDeltaSeconds, bulletSpeed);
       }
@@ -46,21 +46,6 @@ export class EnemyController {
 
     for (const bullet of this.bullets) {
       bullet.update(deltaSeconds);
-      if (bullet.isReflected && bullet.active && bullet.target &&
-        this.collisionController.hasSweptCircleCollision(bullet, bullet.target)) {
-        const speed = Math.hypot(bullet.velocityX, bullet.velocityY) || 1;
-        bullet.target.applyKnockback(
-          bullet.velocityX / speed,
-          bullet.velocityY / speed,
-          bullet.knockbackPower,
-          this.config.ghost.knockbackSpeedPixelsPerSecond
-        );
-        bullet.backflipPlayer?.registerBackflipStun(
-          bullet.target,
-          bullet.backflipStunCombo
-        );
-        bullet.active = false;
-      }
       if (bullet.isOutside(bounds.width, bounds.height, bullet.width) ||
         bullet.remainingLife <= 0) {
         bullet.active = false;
@@ -112,33 +97,51 @@ export class EnemyController {
       ghost.y,
       Math.cos(angle) * speed,
       Math.sin(angle) * speed,
-      this.config.bullet,
-      ghost
+      this.config.bullet
     ));
   }
 
   createGhost(player, bounds) {
+    const ghostConfig = this.phaseStats.isBoss
+      ? {
+        ...this.config.ghost,
+        width: this.config.ghost.width * this.config.boss.sizeMultiplier,
+        height: this.config.ghost.height * this.config.boss.sizeMultiplier,
+        collisionRadius: this.config.ghost.collisionRadius *
+          this.config.boss.sizeMultiplier
+      }
+      : this.config.ghost;
     const side = Math.floor(this.random() * 4);
-    const inset = this.config.ghost.spawnInset;
+    const inset = this.phaseStats.isBoss
+      ? Math.max(this.config.ghost.spawnInset, ghostConfig.collisionRadius)
+      : this.config.ghost.spawnInset;
+    const randomHorizontalPosition = () => this.phaseStats.isBoss
+      ? inset + this.random() * Math.max(0, bounds.width - inset * 2)
+      : this.random() * bounds.width;
+    const randomVerticalPosition = () => this.phaseStats.isBoss
+      ? inset + this.random() * Math.max(0, bounds.height - inset * 2)
+      : this.random() * bounds.height;
     let x;
     let y;
 
     if (side === 0) {
-      x = this.random() * bounds.width;
+      x = randomHorizontalPosition();
       y = inset;
     } else if (side === 1) {
-      x = this.random() * bounds.width;
+      x = randomHorizontalPosition();
       y = bounds.height - inset;
     } else if (side === 2) {
       x = inset;
-      y = this.random() * bounds.height;
+      y = randomVerticalPosition();
     } else {
       x = bounds.width - inset;
-      y = this.random() * bounds.height;
+      y = randomVerticalPosition();
     }
 
-    const spawnDelay = this.random() * this.config.ghost.maxSpawnDelaySeconds;
-    const ghost = new Ghost(x, y, this.config.ghost, spawnDelay);
+    const spawnDelay = this.phaseStats.isBoss
+      ? 0
+      : this.random() * this.config.ghost.maxSpawnDelaySeconds;
+    const ghost = new Ghost(x, y, ghostConfig, spawnDelay);
     ghost.facingLeft = player.x < ghost.x;
     return ghost;
   }

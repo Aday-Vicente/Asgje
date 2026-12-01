@@ -60,7 +60,8 @@ body {
   text-shadow: 0 2px 8px #000;
 }
 
-#phase-indicator {
+#phase-indicator,
+#boss-timer {
   display: inline-block;
   border: 2px solid rgba(255, 255, 255, 0.6);
   border-radius: 12px;
@@ -68,6 +69,16 @@ body {
   background: rgba(0, 0, 0, 0.62);
   font-size: clamp(12px, 3vw, 18px);
   font-weight: 700;
+}
+
+#boss-timer {
+  display: block;
+  width: max-content;
+  margin-top: 8px;
+}
+
+#boss-timer[hidden] {
+  display: none;
 }
 
 #dialogue {

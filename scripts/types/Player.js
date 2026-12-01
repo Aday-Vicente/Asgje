@@ -1,4 +1,5 @@
 import { Character } from "./Character.js";
+import { drawStunParticles, updateStunParticles } from "./StunParticles.js";
 
 export class Player extends Character {
   constructor(x, y, config) {
@@ -13,6 +14,9 @@ export class Player extends Character {
     this.dustParticles = [];
     this.invulnerabilityRemaining = 0;
     this.shieldEffectRemaining = 0;
+    this.stunRemaining = 0;
+    this.stunStarEmissionRemaining = 0;
+    this.stunStarParticles = [];
     this.dashRemaining = 0;
     this.dashCooldownRemaining = 0;
     this.dashLockoutRemaining = 0;
@@ -41,6 +45,8 @@ export class Player extends Character {
   update(deltaSeconds, input, bounds) {
     this.previousX = this.x;
     this.previousY = this.y;
+    updateStunParticles(this, deltaSeconds, this.stunRemaining > 0);
+    this.stunRemaining = Math.max(0, this.stunRemaining - deltaSeconds);
     this.dashCooldownRemaining = Math.max(0, this.dashCooldownRemaining - deltaSeconds);
     this.dashLockoutRemaining = Math.max(0, this.dashLockoutRemaining - deltaSeconds);
     this.backflipRemaining = Math.max(0, this.backflipRemaining - deltaSeconds);
@@ -69,6 +75,16 @@ export class Player extends Character {
       particle.y += particle.velocityY * deltaSeconds;
       return particle.remaining > 0;
     });
+
+    if (this.stunRemaining > 0) {
+      input.consumeBackflipRequest();
+      input.consumeDashRequest();
+      this.isWalking = false;
+      this.isDashing = false;
+      this.animationTime = 0;
+      this.dustEmissionTime = 0;
+      return;
+    }
 
     const direction = input.getMovementVector();
     this.isWalking = direction.x !== 0 || direction.y !== 0;
@@ -188,13 +204,17 @@ export class Player extends Character {
     this.shieldEffectRemaining = Math.max(this.shieldEffectRemaining, durationSeconds);
   }
 
+  stun(durationSeconds) {
+    this.stunRemaining = Math.max(this.stunRemaining, durationSeconds);
+  }
+
   extendShieldProtection(durationSeconds) {
     this.invulnerabilityRemaining += durationSeconds;
     this.shieldEffectRemaining += durationSeconds;
   }
 
   registerBackflipStun(ghost, combo = this.backflipStunCombo) {
-    if (!ghost.active) {
+    if (!ghost.active || combo.enemies.has(ghost)) {
       return;
     }
 
@@ -203,9 +223,7 @@ export class Player extends Character {
     this.extendShieldProtection(this.config.backflip.stunShieldSeconds);
     const stunDuration = combo.hitCount * ghost.config.stunDurationSeconds;
     for (const stunnedGhost of combo.enemies) {
-      if (stunnedGhost === ghost || stunnedGhost.stunRemaining > 0) {
-        stunnedGhost.extendStunDuration(stunDuration);
-      }
+      stunnedGhost.extendStunDuration(stunDuration);
     }
   }
 
@@ -234,6 +252,7 @@ export class Player extends Character {
           this.backflipAnimationElapsed / this.config.backflip.animationTurnSeconds
         : 0
     });
+    drawStunParticles(context, this.stunStarParticles);
   }
 
   drawDashTrail(context, resources) {
