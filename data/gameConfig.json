@@ -35,10 +35,10 @@
       "durationSeconds": 0.2,
       "animationTurnSeconds": 0.2,
       "speedMultiplier": 0.5,
-      "collisionMultiplier": 2,
+      "collisionMultiplier": 2.25,
       "dashLockoutSeconds": 4,
       "knockbackPower": 4,
-      "stunShieldSeconds": 0
+      "stunShieldSeconds": 0.15
     },
     "mushroom": {
       "shrinkDurationSeconds": 0.75,
@@ -49,6 +49,7 @@
       "speedMultiplier": 3.5,
       "durationSeconds": 0.15,
       "cooldownSeconds": 1,
+      "shieldDurationSeconds": 0,
       "blinkIntervalSeconds": 0.055,
       "trail": {
         "durationSeconds": 0.22,

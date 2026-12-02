@@ -1,5 +1,9 @@
 import { Character } from "./Character.js";
-import { drawStunParticles, updateStunParticles } from "./StunParticles.js";
+import {
+  drawStunParticles,
+  emitStunBurst,
+  updateStunParticles
+} from "./StunParticles.js";
 
 export class Ghost extends Character {
   constructor(x, y, config, spawnDelaySeconds = 0) {
@@ -97,6 +101,9 @@ export class Ghost extends Character {
   }
 
   extendStunDuration(durationSeconds) {
+    if (durationSeconds > 0 && this.stunRemaining <= 0) {
+      emitStunBurst(this);
+    }
     this.stunRemaining = Math.max(this.stunRemaining, durationSeconds);
   }
 

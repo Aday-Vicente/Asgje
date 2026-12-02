@@ -1,3 +1,42 @@
+const MAX_STUN_PARTICLES = 24;
+const STUN_BURST_PARTICLE_COUNT = 12;
+
+function createStunParticle(x, y, velocityX, velocityY) {
+  return {
+    x,
+    y,
+    age: 0,
+    lifetime: 0.65,
+    velocityX,
+    velocityY,
+    rotation: Math.random() * Math.PI * 2,
+    rotationSpeed: (Math.random() - 0.5) * 5,
+    size: 5 + Math.random() * 4
+  };
+}
+
+export function emitStunBurst(character) {
+  const originY = character.y - character.height * 0.3;
+
+  for (let index = 0; index < STUN_BURST_PARTICLE_COUNT; index += 1) {
+    const angle = index * Math.PI * 2 / STUN_BURST_PARTICLE_COUNT +
+      (Math.random() - 0.5) * 0.3;
+    const speed = 75 + Math.random() * 55;
+    const offset = (Math.random() - 0.5) * character.width * 0.2;
+    character.stunStarParticles.push(createStunParticle(
+      character.x + Math.cos(angle) * offset,
+      originY + Math.sin(angle) * offset,
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed
+    ));
+  }
+
+  if (character.stunStarParticles.length > MAX_STUN_PARTICLES) {
+    character.stunStarParticles =
+      character.stunStarParticles.slice(-MAX_STUN_PARTICLES);
+  }
+}
+
 export function updateStunParticles(character, deltaSeconds, isStunned) {
   character.stunStarParticles = character.stunStarParticles.filter((particle) => {
     particle.age += deltaSeconds;
@@ -18,19 +57,14 @@ export function updateStunParticles(character, deltaSeconds, isStunned) {
   }
 
   character.stunStarEmissionRemaining = 0.14;
-  character.stunStarParticles.push({
-    x: character.x + (Math.random() - 0.5) * character.width * 0.6,
-    y: character.y - character.height / 2 - 8,
-    age: 0,
-    lifetime: 0.65,
-    velocityX: (Math.random() - 0.5) * 24,
-    velocityY: -28 - Math.random() * 22,
-    rotation: Math.random() * Math.PI * 2,
-    rotationSpeed: (Math.random() - 0.5) * 5,
-    size: 5 + Math.random() * 4
-  });
+  character.stunStarParticles.push(createStunParticle(
+    character.x + (Math.random() - 0.5) * character.width * 0.6,
+    character.y - character.height / 2 - 8,
+    (Math.random() - 0.5) * 24,
+    -28 - Math.random() * 22
+  ));
 
-  if (character.stunStarParticles.length > 12) {
+  if (character.stunStarParticles.length > MAX_STUN_PARTICLES) {
     character.stunStarParticles.shift();
   }
 }

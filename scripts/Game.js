@@ -17,19 +17,22 @@ const UPGRADES = [
     "+0,25 al multiplicador de velocidad del dash",
     "+0,05 segundos a la duración del dash"
   ], special: true },
-  { id: "lungs", title: "Mushkëritë", description: "-0,2 segundos al tiempo de recarga del dash" },
+  { id: "lungs", title: "Mushkëritë", description: "-0,15 segundos al tiempo de recarga del dash" },
   { id: "armor", title: "Armatura", description: "+0,5 segundos de duración del escudo" },
   { id: "acrobat", title: "Akrobati", description: "+0,2 segundos a la duración de la voltereta" },
   { id: "punishment", title: "Ndëshkimi", description: [
     "+2 de empuje a los enemigos",
     "+0,5 al multiplicador de colisión de la voltereta"
-  ], special: true },
+  ] },
   { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer una voltereta" },
-  { id: "satisfaction", title: "Kënaqësia", description: "+0,25 al escudo por cada enemigo aturdido con la voltereta" },
-  { id: "sacrifice", title: "Sakrifica", description: [
-    "-1 enemigo en la próxima ronda",
-    "-50% de velocidad del jefe"
+  { id: "satisfaction", title: "Kënaqësia", description: "+0,15 al escudo por cada enemigo aturdido con la voltereta" },
+  { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-50% de velocidad del jefe", special: true },
+  { id: "ninja", title: "Ninja", description: [
+    "+0,2 segundos de escudo al terminar de dashear",
+    "-0,25 segundos al tiempo de recarga del dash",
+    "Si atraviesas a varios enemigos con un dash, los aturdes"
   ], special: true },
+  { id: "range", title: "Shtrirja", description: "+5 al radio de colisión del orbe de luz" },
   { id: "mushroom", title: "Kërpudha", description: [
     "Duplica el tamaño del jugador",
     "Absorbe un golpe: se encoge y activa un backflip automático sin penalización"
@@ -55,7 +58,6 @@ export class Game {
     this.input = new InputController();
     this.collisionController = new CollisionController();
     this.shield = null;
-    this.removeOneEnemyNextPhase = false;
     this.bossSpeedMultiplier = 1;
     this.bossChallengeActive = false;
     this.bossWaitRemaining = 0;
@@ -187,6 +189,7 @@ export class Game {
     this.collisionController.resolveEnemyCollisions(this.enemyController.ghosts, bounds);
     this.reflectBulletsDuringBackflip();
     this.hitEnemiesDuringBackflip();
+    this.updateNinjaDashEffects();
 
     if (this.bossChallengeActive &&
       this.bossLaserController.hasNewPlayerCollision(this.player, bounds) &&
@@ -227,7 +230,7 @@ export class Game {
     }
 
     if (this.lightOrb.active && this.lightOrb.update(deltaSeconds)) {
-      if (this.phaseController.currentPhase % 10 === 0) {
+      if (this.phaseController.currentPhase % 5 === 0) {
         this.showUpgradeSelection();
         return;
       }
@@ -253,6 +256,7 @@ export class Game {
       this.resources.getImage("shield"),
       this.config.shield
     );
+    this.player.drawShieldTimer(this.context);
     this.player.drawDashCooldownBar(this.context);
     this.enemyController.drawBullets(this.context, this.resources);
     this.enemyController.drawGhosts(this.context, this.resources);
@@ -319,6 +323,34 @@ export class Game {
     }
   }
 
+  updateNinjaDashEffects() {
+    if (this.player.hasNinjaUpgrade && this.player.isDashing) {
+      for (const ghost of this.enemyController.ghosts) {
+        if (ghost.active && ghost.isSpawned &&
+          this.collisionController.hasSweptCircleCollision(this.player, ghost)) {
+          this.player.dashHitEnemies.add(ghost);
+        }
+      }
+    }
+
+    if (!this.player.dashEndedThisUpdate) {
+      return;
+    }
+
+    const shieldDurationSeconds = this.player.config.dash.shieldDurationSeconds;
+    if (shieldDurationSeconds > 0) {
+      this.player.extendShieldProtection(shieldDurationSeconds);
+    }
+
+    if (this.player.hasNinjaUpgrade && this.player.dashHitEnemies.size > 1) {
+      for (const ghost of this.player.dashHitEnemies) {
+        ghost.extendStunDuration(
+          this.player.dashHitEnemies.size * ghost.config.stunDurationSeconds
+        );
+      }
+    }
+  }
+
   advancePhase(bounds) {
     const phaseStats = this.phaseController.advance();
     this.beginPhase(phaseStats, bounds);
@@ -329,10 +361,6 @@ export class Game {
 
   beginPhase(phaseStats, bounds) {
     let adjustedStats = { ...phaseStats };
-    if (this.removeOneEnemyNextPhase && !phaseStats.isBoss) {
-      adjustedStats.spawn = Math.max(0, phaseStats.spawn - 1);
-      this.removeOneEnemyNextPhase = false;
-    }
     if (phaseStats.isBoss) {
       adjustedStats.bossSpeedMultiplier = this.bossSpeedMultiplier;
     }
@@ -398,7 +426,9 @@ export class Game {
 
   showUpgradeSelection() {
     this.isPaused = true;
-    const availableUpgrades = [...UPGRADES];
+    const availableUpgrades = UPGRADES.filter((upgrade) =>
+      upgrade.id !== "mushroom" || !this.player.mushroomAvailable
+    );
     for (let index = availableUpgrades.length - 1; index > 0; index -= 1) {
       const swapIndex = Math.floor(Math.random() * (index + 1));
       [availableUpgrades[index], availableUpgrades[swapIndex]] =
@@ -450,7 +480,7 @@ export class Game {
         break;
       case "lungs":
         this.player.config.dash.cooldownSeconds =
-          Math.max(0, this.player.config.dash.cooldownSeconds - 0.2);
+          Math.max(0, this.player.config.dash.cooldownSeconds - 0.15);
         break;
       case "armor":
         this.config.shield.invulnerabilitySeconds += 0.5;
@@ -471,14 +501,22 @@ export class Game {
           Math.max(0, this.player.dashCooldownRemaining - 1);
         break;
       case "satisfaction":
-        this.player.config.backflip.stunShieldSeconds += 0.25;
+        this.player.config.backflip.stunShieldSeconds += 0.15;
         break;
       case "sacrifice":
-        this.removeOneEnemyNextPhase = true;
         this.bossSpeedMultiplier *= 0.5;
         break;
       case "mushroom":
         this.player.activateMushroom();
+        break;
+      case "ninja":
+        this.player.hasNinjaUpgrade = true;
+        this.player.config.dash.cooldownSeconds += 0.25;
+        this.player.config.dash.shieldDurationSeconds += 0.2;
+        break;
+      case "range":
+        this.config.lightOrb.collisionRadius += 5;
+        this.lightOrb.collisionRadius += 5;
         break;
       default:
         throw new Error(`No effect is defined for upgrade "${upgrade.id}".`);

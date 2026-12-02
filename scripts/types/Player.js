@@ -1,5 +1,9 @@
 import { Character } from "./Character.js";
-import { drawStunParticles, updateStunParticles } from "./StunParticles.js";
+import {
+  drawStunParticles,
+  emitStunBurst,
+  updateStunParticles
+} from "./StunParticles.js";
 
 export class Player extends Character {
   constructor(x, y, config) {
@@ -11,6 +15,7 @@ export class Player extends Character {
     this.baseHeight = config.height;
     this.originalCollisionRadius = config.collisionRadius;
     this.mushroomAvailable = false;
+    this.hasNinjaUpgrade = false;
     this.mushroomAnimationElapsed = null;
     this.animationTime = 0;
     this.isWalking = false;
@@ -23,8 +28,10 @@ export class Player extends Character {
     this.stunStarEmissionRemaining = 0;
     this.stunStarParticles = [];
     this.dashRemaining = 0;
+    this.dashEndedThisUpdate = false;
     this.dashCooldownRemaining = 0;
     this.dashLockoutRemaining = 0;
+    this.dashHitEnemies = new Set();
     this.backflipRemaining = 0;
     this.backflipDuration = config.backflip.durationSeconds;
     this.backflipAnimationElapsed = 0;
@@ -50,6 +57,7 @@ export class Player extends Character {
   update(deltaSeconds, input, bounds) {
     this.previousX = this.x;
     this.previousY = this.y;
+    this.dashEndedThisUpdate = false;
     this.updateMushroomAnimation(deltaSeconds);
     updateStunParticles(this, deltaSeconds, this.stunRemaining > 0);
     this.stunRemaining = Math.max(0, this.stunRemaining - deltaSeconds);
@@ -113,6 +121,7 @@ export class Player extends Character {
       this.dashLockoutRemaining === 0 && !this.isBackflipping) {
       this.dashRemaining = this.config.dash.durationSeconds;
       this.dashCooldownRemaining = this.config.dash.cooldownSeconds;
+      this.dashHitEnemies.clear();
       if (!this.isWalking) {
         direction.x = this.lastDirectionX;
         direction.y = this.lastDirectionY;
@@ -125,6 +134,7 @@ export class Player extends Character {
     const previousY = this.y;
     if (isDashing) {
       this.dashRemaining = Math.max(0, this.dashRemaining - deltaSeconds);
+      this.dashEndedThisUpdate = this.dashRemaining === 0;
     }
 
     if (this.isWalking || isDashing) {
@@ -259,6 +269,9 @@ export class Player extends Character {
   }
 
   stun(durationSeconds) {
+    if (durationSeconds > 0 && this.stunRemaining <= 0) {
+      emitStunBurst(this);
+    }
     this.stunRemaining = Math.max(this.stunRemaining, durationSeconds);
   }
 
@@ -422,5 +435,26 @@ export class Player extends Character {
       alpha: config.effectOpacity,
       scale: config.effectScale
     });
+  }
+
+  drawShieldTimer(context) {
+    if (this.shieldEffectRemaining <= 0) {
+      return;
+    }
+
+    const label = `${this.shieldEffectRemaining.toFixed(1)}s`;
+    const x = this.x;
+    const y = Math.max(14, this.y - this.height / 2 - 8);
+
+    context.save();
+    context.font = "bold 14px sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "bottom";
+    context.lineWidth = 3;
+    context.strokeStyle = "#111";
+    context.fillStyle = "#fff";
+    context.strokeText(label, x, y);
+    context.fillText(label, x, y);
+    context.restore();
   }
 }
