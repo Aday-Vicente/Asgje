@@ -29,7 +29,7 @@ const UPGRADES = [
   { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-50% de velocidad del jefe", special: true },
   { id: "ninja", title: "Ninja", description: [
     "+0,2 segundos de escudo al terminar de dashear",
-    "-0,25 segundos al tiempo de recarga del dash",
+    "-0,3 segundos al tiempo de recarga del dash",
     "Aturde a cada enemigo atravesado; +0,1 segundos de dash por enemigo"
   ], special: true },
   { id: "range", title: "Shtrirja", description: "+5 al radio de colisión del orbe de luz y del escudo" },
@@ -516,7 +516,7 @@ export class Game {
         break;
       case "ninja":
         this.player.hasNinjaUpgrade = true;
-        this.player.config.dash.cooldownSeconds += 0.25;
+        this.player.config.dash.cooldownSeconds += 0.3;
         this.player.config.dash.shieldDurationSeconds += 0.2;
         break;
       case "range":
