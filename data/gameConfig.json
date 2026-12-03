@@ -48,7 +48,7 @@
     "dash": {
       "speedMultiplier": 3.5,
       "durationSeconds": 0.15,
-      "ninjaDurationPerEnemySeconds": 0.1,
+      "ninjaDurationPerEnemySeconds": 0.05,
       "cooldownSeconds": 1,
       "shieldDurationSeconds": 0,
       "blinkIntervalSeconds": 0.055,

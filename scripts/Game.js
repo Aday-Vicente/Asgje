@@ -26,11 +26,11 @@ const UPGRADES = [
   ] },
   { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer parry" },
   { id: "satisfaction", title: "Kënaqësia", description: "+0,15 al escudo por cada enemigo aturdido con el parry" },
-  { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-50% de velocidad del jefe", special: true },
+  { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-30% de velocidad del jefe", special: true },
   { id: "ninja", title: "Ninja", description: [
     "+0,2 segundos de escudo al terminar de dashear",
-    "-0,3 segundos al tiempo de recarga del dash",
-    "Aturde a cada enemigo atravesado; +0,1 segundos de dash por enemigo"
+    "-0,6 segundos al tiempo de recarga del dash",
+    "Aturde a cada enemigo atravesado; +0,05 segundos de dash por enemigo"
   ], special: true },
   { id: "range", title: "Shtrirja", description: "+5 al radio de colisión del orbe de luz y del escudo" },
   { id: "mushroom", title: "Kërpudha", description: [
@@ -509,14 +509,14 @@ export class Game {
         this.player.config.backflip.stunShieldSeconds += 0.15;
         break;
       case "sacrifice":
-        this.bossSpeedMultiplier *= 0.5;
+        this.bossSpeedMultiplier *= 0.7;
         break;
       case "mushroom":
         this.player.activateMushroom();
         break;
       case "ninja":
         this.player.hasNinjaUpgrade = true;
-        this.player.config.dash.cooldownSeconds += 0.3;
+        this.player.config.dash.cooldownSeconds += 0.6;
         this.player.config.dash.shieldDurationSeconds += 0.2;
         break;
       case "range":
