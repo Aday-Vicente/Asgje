@@ -25,6 +25,9 @@ export class Player extends Character {
     this.invulnerabilityRemaining = 0;
     this.shieldEffectRemaining = 0;
     this.stunRemaining = 0;
+    this.knockbackRemaining = 0;
+    this.knockbackVelocityX = 0;
+    this.knockbackVelocityY = 0;
     this.stunStarEmissionRemaining = 0;
     this.stunStarParticles = [];
     this.dashRemaining = 0;
@@ -75,6 +78,7 @@ export class Player extends Character {
       0,
       this.invulnerabilityRemaining - deltaSeconds
     );
+    this.updateKnockback(deltaSeconds, bounds);
     this.shieldEffectRemaining = Math.max(
       0,
       this.shieldEffectRemaining - deltaSeconds
@@ -273,6 +277,46 @@ export class Player extends Character {
       emitStunBurst(this);
     }
     this.stunRemaining = Math.max(this.stunRemaining, durationSeconds);
+  }
+
+  applyKnockbackFrom(originX, originY, speedPixelsPerSecond, durationSeconds) {
+    let directionX = this.x - originX;
+    let directionY = this.y - originY;
+    const distance = Math.hypot(directionX, directionY);
+    if (distance === 0) {
+      directionX = this.facingLeft ? -1 : 1;
+      directionY = 0;
+    } else {
+      directionX /= distance;
+      directionY /= distance;
+    }
+
+    this.knockbackVelocityX = directionX * speedPixelsPerSecond;
+    this.knockbackVelocityY = directionY * speedPixelsPerSecond;
+    this.knockbackRemaining = durationSeconds;
+  }
+
+  updateKnockback(deltaSeconds, bounds) {
+    if (this.knockbackRemaining <= 0) {
+      return;
+    }
+
+    const travelSeconds = Math.min(deltaSeconds, this.knockbackRemaining);
+    this.x += this.knockbackVelocityX * travelSeconds;
+    this.y += this.knockbackVelocityY * travelSeconds;
+    this.x = Math.min(bounds.width - this.width / 2,
+      Math.max(this.width / 2, this.x));
+    const cooldownBar = this.config.dash.cooldownBar;
+    const maxY = Math.max(
+      this.height / 2,
+      bounds.height - this.height / 2 - cooldownBar.offsetY - cooldownBar.height
+    );
+    this.y = Math.min(maxY, Math.max(this.height / 2, this.y));
+    this.knockbackRemaining -= travelSeconds;
+    if (this.knockbackRemaining === 0) {
+      this.knockbackVelocityX = 0;
+      this.knockbackVelocityY = 0;
+    }
   }
 
   extendShieldProtection(durationSeconds) {

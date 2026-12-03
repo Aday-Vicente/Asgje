@@ -21,15 +21,15 @@ const UPGRADES = [
   { id: "armor", title: "Armatura", description: "+0,25 segundos de duración del escudo" },
   { id: "acrobat", title: "Akrobati", description: "+0,2 segundos a la duración del parry" },
   { id: "punishment", title: "Ndëshkimi", description: [
-    "+1 de empuje a los enemigos",
+    "+2 de empuje a los enemigos",
     "+0,5 al multiplicador de colisión de la voltereta"
   ] },
   { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer parry" },
-  { id: "satisfaction", title: "Kënaqësia", description: "+0,15 al escudo por cada enemigo aturdido con el parry" },
+  { id: "satisfaction", title: "Kënaqësia", description: "+0,2 al escudo por cada enemigo aturdido con el parry" },
   { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-30% de velocidad del jefe", special: true },
   { id: "ninja", title: "Ninja", description: [
     "+0,2 segundos de escudo al terminar de dashear",
-    "-0,6 segundos al tiempo de recarga del dash",
+    "-0,7 segundos al tiempo de recarga del dash",
     "Aturde a cada enemigo atravesado; +0,05 segundos de dash por enemigo"
   ], special: true },
   { id: "range", title: "Shtrirja", description: "+5 al radio de colisión del orbe de luz y del escudo" },
@@ -96,18 +96,12 @@ export class Game {
     );
     this.lightOrb = new LightOrb(0, 0, this.config.lightOrb);
     const initialPhaseStats = this.phaseController.getStats();
-    const initialOrbPosition = this.lightOrb.findDestination(
-      this.player,
-      [],
-      { width: this.canvas.clientWidth, height: this.canvas.clientHeight }
-    );
-    this.lightOrb.x = initialOrbPosition.x;
-    this.lightOrb.y = initialOrbPosition.y;
+    const bounds = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
+    this.lightOrb.x = this.player.x;
+    this.lightOrb.y = this.player.y;
+    this.lightOrb.relocate(this.player, [], bounds, this.getLightOrbMoveDuration(1), false);
     this.enemyController = new EnemyController(this.config);
-    this.beginPhase(initialPhaseStats, {
-      width: this.canvas.clientWidth,
-      height: this.canvas.clientHeight
-    });
+    this.beginPhase(initialPhaseStats, bounds);
     this.dialogueController = new DialogueController(
       document.querySelector("#dialogue"),
       this.resources.getData("dialogues")
@@ -205,7 +199,9 @@ export class Game {
     }
 
     if (this.lightOrb.active && !this.lightOrb.isMoving &&
+      !this.lightOrb.isExploding &&
       this.collisionController.hasCircleCollision(this.player, this.lightOrb)) {
+      const completedPhase = this.phaseController.currentPhase;
       if (this.bossChallengeActive) {
         this.bossChallengeActive = false;
         this.bossLaserController.clear();
@@ -213,7 +209,25 @@ export class Game {
       }
       this.player.clearBackflipPenalty();
       this.player.grantInvulnerability(this.config.lightOrb.touchInvulnerabilitySeconds);
-      this.lightOrb.relocate(this.player, this.enemyController.ghosts, bounds);
+      this.advancePhase(bounds);
+      if (this.lightOrb.active) {
+        const blockers = this.shield
+          ? [...this.enemyController.ghosts, this.shield]
+          : this.enemyController.ghosts;
+        this.lightOrb.relocate(
+          this.player,
+          blockers,
+          bounds,
+          this.getLightOrbMoveDuration(this.phaseController.currentPhase),
+          true,
+          this.phaseController.currentPhase >=
+            this.config.lightOrb.arrivalWave.startPhase
+        );
+      }
+      if (completedPhase % 5 === 0) {
+        this.showUpgradeSelection();
+        return;
+      }
     }
 
     if (this.collisionController.playerHit(
@@ -229,12 +243,20 @@ export class Game {
       return;
     }
 
-    if (this.lightOrb.active && this.lightOrb.update(deltaSeconds)) {
-      if (this.phaseController.currentPhase % 5 === 0) {
-        this.showUpgradeSelection();
-        return;
+    if (this.lightOrb.active) {
+      this.lightOrb.update(deltaSeconds);
+      this.lightOrb.updateArrivalWave(deltaSeconds);
+      if (this.lightOrb.hasArrivalWaveHit(this.player)) {
+        const waveConfig = this.config.lightOrb.arrivalWave;
+        this.player.applyKnockbackFrom(
+          this.lightOrb.arrivalWave.x,
+          this.lightOrb.arrivalWave.y,
+          waveConfig.knockbackSpeedPixelsPerSecond,
+          waveConfig.knockbackDurationSeconds
+        );
+        this.player.stun(waveConfig.stunSeconds);
       }
-      this.advancePhase(bounds);
+      this.lightOrb.finishArrivalWaveUpdate();
     }
   }
 
@@ -261,6 +283,9 @@ export class Game {
     this.enemyController.drawBullets(this.context, this.resources);
     this.enemyController.drawGhosts(this.context, this.resources);
     this.enemyController.drawTargetMarkers(this.context);
+    if (this.lightOrb.active) {
+      this.lightOrb.drawMovementEffects(this.context);
+    }
     this.drawOrbOverlay();
   }
 
@@ -364,6 +389,12 @@ export class Game {
     this.updatePhaseLabel();
   }
 
+  getLightOrbMoveDuration(phase) {
+    return this.config.lightOrb.moveDurationSeconds +
+      Math.max(0, phase - 2) *
+        this.config.lightOrb.moveDurationIncreasePerPhaseSeconds;
+  }
+
   beginPhase(phaseStats, bounds) {
     let adjustedStats = { ...phaseStats };
     if (phaseStats.isBoss) {
@@ -372,15 +403,15 @@ export class Game {
     this.enemyController.startPhase(adjustedStats, this.player, bounds);
     this.bossLaserController.clear();
     this.bossChallengeActive = phaseStats.isBoss;
+    const bossNumber = phaseStats.phase / this.config.boss.phaseInterval;
     this.bossWaitRemaining = phaseStats.isBoss
-      ? this.config.boss.lightOrbDelaySeconds
+      ? this.config.boss.lightOrbDelaySeconds +
+        (bossNumber - 1) * this.config.boss.lightOrbDelayIncreasePerBossSeconds
       : 0;
 
     if (phaseStats.isBoss) {
       this.lightOrb.active = false;
-      this.lightOrb.destination = null;
-      this.lightOrb.moveStart = null;
-      this.lightOrb.moveElapsed = 0;
+      this.lightOrb.cancelMovement();
       this.bossLaserController.start();
       this.bossTimerElement.hidden = false;
       this.updateBossTimer();
@@ -494,7 +525,7 @@ export class Game {
         this.player.config.backflip.durationSeconds += 0.2;
         break;
       case "punishment":
-        this.player.config.backflip.knockbackPower += 1;
+        this.player.config.backflip.knockbackPower += 2;
         this.player.config.backflip.collisionMultiplier += 0.5;
         break;
       case "recovery":
@@ -506,7 +537,7 @@ export class Game {
           Math.max(0, this.player.dashCooldownRemaining - 1);
         break;
       case "satisfaction":
-        this.player.config.backflip.stunShieldSeconds += 0.15;
+        this.player.config.backflip.stunShieldSeconds += 0.2;
         break;
       case "sacrifice":
         this.bossSpeedMultiplier *= 0.7;
@@ -516,7 +547,7 @@ export class Game {
         break;
       case "ninja":
         this.player.hasNinjaUpgrade = true;
-        this.player.config.dash.cooldownSeconds += 0.6;
+        this.player.config.dash.cooldownSeconds += 0.7;
         this.player.config.dash.shieldDurationSeconds += 0.2;
         break;
       case "range":
@@ -535,10 +566,6 @@ export class Game {
     this.upgradeSelectionElement.hidden = true;
     this.upgradeOptions = [];
     this.isPaused = false;
-    this.advancePhase({
-      width: this.canvas.clientWidth,
-      height: this.canvas.clientHeight
-    });
     this.previousFrameTime = 0;
     this.animationFrameId = window.requestAnimationFrame(this.loop);
   }

@@ -38,12 +38,12 @@
       "collisionMultiplier": 2.25,
       "dashLockoutSeconds": 4,
       "knockbackPower": 4,
-      "stunShieldSeconds": 0.15
+      "stunShieldSeconds": 0.2
     },
     "mushroom": {
       "shrinkDurationSeconds": 0.75,
       "hitPauseSeconds": 0.75,
-      "invulnerabilitySeconds": 0.65
+      "invulnerabilitySeconds": 0.75
     },
     "dash": {
       "speedMultiplier": 3.5,
@@ -69,20 +69,29 @@
     "width": 65,
     "height": 65,
     "collisionRadius": 20,
-    "margin": 56,
-    "minPlayerDistance": 300,
-    "maxPlayerDistance": 600,
+    "margin": 80,
+    "minPlayerDistance": 500,
+    "maxPlayerDistance": 800,
     "minEnemyDistance": 140,
-    "moveDurationSeconds": 0.42,
+    "moveDurationSeconds": 0.25,
+    "moveDurationIncreasePerPhaseSeconds": 0.25,
     "touchInvulnerabilitySeconds": 1.5,
-    "illuminationRadius": 700
+    "illuminationRadius": 700,
+    "arrivalWave": {
+      "startPhase": 5,
+      "radius": 192,
+      "durationSeconds": 0.55,
+      "stunSeconds": 1,
+      "knockbackSpeedPixelsPerSecond": 420,
+      "knockbackDurationSeconds": 0.25
+    }
   },
   "shield": {
     "spawnPhase": 15,
     "width": 65,
     "height": 65,
     "collisionRadius": 20,
-    "margin": 56,
+    "margin": 80,
     "maxPlayerDistance": 620,
     "minEnemyDistance": 140,
     "shieldDistance": {
@@ -113,6 +122,7 @@
   "boss": {
     "phaseInterval": 15,
     "lightOrbDelaySeconds": 10,
+    "lightOrbDelayIncreasePerBossSeconds": 2,
     "laserSpawnIntervalSeconds": 1.5,
     "laserStunSeconds": 0.5,
     "laserWidth": 2,
