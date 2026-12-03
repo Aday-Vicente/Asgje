@@ -14,28 +14,28 @@ import { Shield } from "./types/Shield.js";
 const UPGRADES = [
   { id: "speed", title: "Shpejtësia", description: "+30 a la velocidad del jugador" },
   { id: "stamina", title: "Qëndrueshmëria", description: [
-    "+0,25 al multiplicador de velocidad del dash",
+    "+0,15 al multiplicador de velocidad del dash",
     "+0,05 segundos a la duración del dash"
   ], special: true },
   { id: "lungs", title: "Mushkëritë", description: "-0,15 segundos al tiempo de recarga del dash" },
-  { id: "armor", title: "Armatura", description: "+0,5 segundos de duración del escudo" },
-  { id: "acrobat", title: "Akrobati", description: "+0,2 segundos a la duración de la voltereta" },
+  { id: "armor", title: "Armatura", description: "+0,25 segundos de duración del escudo" },
+  { id: "acrobat", title: "Akrobati", description: "+0,2 segundos a la duración del parry" },
   { id: "punishment", title: "Ndëshkimi", description: [
-    "+2 de empuje a los enemigos",
+    "+1 de empuje a los enemigos",
     "+0,5 al multiplicador de colisión de la voltereta"
   ] },
-  { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer una voltereta" },
-  { id: "satisfaction", title: "Kënaqësia", description: "+0,15 al escudo por cada enemigo aturdido con la voltereta" },
+  { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer parry" },
+  { id: "satisfaction", title: "Kënaqësia", description: "+0,15 al escudo por cada enemigo aturdido con el parry" },
   { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-50% de velocidad del jefe", special: true },
   { id: "ninja", title: "Ninja", description: [
     "+0,2 segundos de escudo al terminar de dashear",
     "-0,25 segundos al tiempo de recarga del dash",
-    "Si atraviesas a varios enemigos con un dash, los aturdes"
+    "Aturde a cada enemigo atravesado; +0,1 segundos de dash por enemigo"
   ], special: true },
-  { id: "range", title: "Shtrirja", description: "+5 al radio de colisión del orbe de luz" },
+  { id: "range", title: "Shtrirja", description: "+5 al radio de colisión del orbe de luz y del escudo" },
   { id: "mushroom", title: "Kërpudha", description: [
     "Duplica el tamaño del jugador",
-    "Absorbe un golpe: se encoge y activa un backflip automático sin penalización"
+    "Absorbe un golpe: se encoge y activa un parry automático sin penalización"
   ] }
 ];
 
@@ -328,7 +328,12 @@ export class Game {
       for (const ghost of this.enemyController.ghosts) {
         if (ghost.active && ghost.isSpawned &&
           this.collisionController.hasSweptCircleCollision(this.player, ghost)) {
-          this.player.dashHitEnemies.add(ghost);
+          if (!this.player.dashHitEnemies.has(ghost)) {
+            this.player.dashHitEnemies.add(ghost);
+            this.player.dashRemaining +=
+              this.player.config.dash.ninjaDurationPerEnemySeconds;
+            this.player.dashEndedThisUpdate = false;
+          }
         }
       }
     }
@@ -342,7 +347,7 @@ export class Game {
       this.player.extendShieldProtection(shieldDurationSeconds);
     }
 
-    if (this.player.hasNinjaUpgrade && this.player.dashHitEnemies.size > 1) {
+    if (this.player.hasNinjaUpgrade && this.player.dashHitEnemies.size > 0) {
       for (const ghost of this.player.dashHitEnemies) {
         ghost.extendStunDuration(
           this.player.dashHitEnemies.size * ghost.config.stunDurationSeconds
@@ -475,7 +480,7 @@ export class Game {
         this.player.config.speed += 30;
         break;
       case "stamina":
-        this.player.config.dash.speedMultiplier += 0.25;
+        this.player.config.dash.speedMultiplier += 0.15;
         this.player.config.dash.durationSeconds += 0.05;
         break;
       case "lungs":
@@ -483,13 +488,13 @@ export class Game {
           Math.max(0, this.player.config.dash.cooldownSeconds - 0.15);
         break;
       case "armor":
-        this.config.shield.invulnerabilitySeconds += 0.5;
+        this.config.shield.invulnerabilitySeconds += 0.25;
         break;
       case "acrobat":
         this.player.config.backflip.durationSeconds += 0.2;
         break;
       case "punishment":
-        this.player.config.backflip.knockbackPower += 2;
+        this.player.config.backflip.knockbackPower += 1;
         this.player.config.backflip.collisionMultiplier += 0.5;
         break;
       case "recovery":
@@ -517,6 +522,10 @@ export class Game {
       case "range":
         this.config.lightOrb.collisionRadius += 5;
         this.lightOrb.collisionRadius += 5;
+        this.config.shield.collisionRadius += 5;
+        if (this.shield) {
+          this.shield.collisionRadius += 5;
+        }
         break;
       default:
         throw new Error(`No effect is defined for upgrade "${upgrade.id}".`);
