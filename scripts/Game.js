@@ -19,7 +19,10 @@ const UPGRADES = [
   ], special: true },
   { id: "lungs", title: "Mushkëritë", description: "-0,2 segundos al tiempo de recarga del dash" },
   { id: "armor", title: "Armatura", description: "+0,25 segundos de duración del escudo" },
-  { id: "acrobat", title: "Akrobati", description: "+0,2 segundos a la duración del parry" },
+  { id: "acrobat", title: "Akrobati", description: [
+    "+0,2 segundos a la duración del parry",
+    "Reflecta automáticamente un proyectil sin penalización"
+  ] },
   { id: "punishment", title: "Ndëshkimi", description: [
     "+2 de empuje a los enemigos",
     "+0,75 al multiplicador de colisión de la voltereta"
@@ -28,9 +31,9 @@ const UPGRADES = [
   { id: "satisfaction", title: "Kënaqësia", description: "+0,2 al escudo por cada enemigo aturdido con el parry" },
   { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-30% de velocidad del jefe", special: true },
   { id: "ninja", title: "Ninja", description: [
-    "+0,3 segundos de escudo al terminar de dashear",
+    "+0,4 segundos de escudo al terminar de dashear",
     "-0,7 segundos al tiempo de recarga del dash",
-    "Aturde a cada enemigo atravesado; +0,06 segundos de dash por enemigo"
+    "Aturde a cada enemigo atravesado; +0,07 segundos de dash por enemigo"
   ], special: true },
   { id: "range", title: "Shtrirja", description: [
     "+5 al radio de colisión del orbe de luz y del escudo",
@@ -39,6 +42,10 @@ const UPGRADES = [
   { id: "mushroom", title: "Kërpudha", description: [
     "Duplica el tamaño del jugador",
     "Absorbe un golpe: se encoge y activa un parry automático sin penalización"
+  ] },
+  { id: "phantom", title: "Fantazma", description: [
+    "Al empezar cada fase, entras en modo fantasmal durante 2 segundos",
+    "Empuja y aturde a los enemigos que toca"
   ] }
 ];
 
@@ -187,6 +194,7 @@ export class Game {
     this.collisionController.resolveEnemyCollisions(this.enemyController.ghosts, bounds);
     this.reflectBulletsDuringBackflip();
     this.hitEnemiesDuringBackflip();
+    this.hitEnemiesDuringGhostMode();
     this.updateNinjaDashEffects();
 
     if (this.bossChallengeActive &&
@@ -306,15 +314,55 @@ export class Game {
   }
 
   reflectBulletsDuringBackflip() {
-    if (!this.player.isBackflipping) {
+    for (const bullet of this.enemyController.bullets) {
+      if (!bullet.active || bullet.isReflected ||
+        !this.collisionController.hasSweptCircleCollision(bullet, this.player)) {
+        continue;
+      }
+
+      if (!this.player.isBackflipping && !this.player.isInvulnerable &&
+        this.player.autoReflectCharges > 0) {
+        this.player.autoReflectCharges -= 1;
+        this.player.startBackflip(false);
+      }
+
+      if (this.player.isBackflipping) {
+        bullet.reflect(this.player);
+      }
+    }
+  }
+
+  hitEnemiesDuringGhostMode() {
+    if (!this.player.isGhostMode) {
       return;
     }
 
-    for (const bullet of this.enemyController.bullets) {
-      if (bullet.active && !bullet.isReflected &&
-        this.collisionController.hasSweptCircleCollision(bullet, this.player)) {
-        bullet.reflect(this.player);
+    for (const ghost of this.enemyController.ghosts) {
+      if (!ghost.active || !ghost.isSpawned ||
+        (this.player.ghostPushCooldowns.get(ghost) ?? 0) > 0 ||
+        !this.collisionController.hasCircleCollision(this.player, ghost)) {
+        continue;
       }
+
+      let directionX = ghost.x - this.player.x;
+      let directionY = ghost.y - this.player.y;
+      const distance = Math.hypot(directionX, directionY);
+      if (distance === 0) {
+        directionX = this.player.facingLeft ? -1 : 1;
+        directionY = 0;
+      } else {
+        directionX /= distance;
+        directionY /= distance;
+      }
+
+      ghost.applyKnockback(
+        directionX,
+        directionY,
+        this.player.config.backflip.knockbackPower,
+        this.config.ghost.knockbackSpeedPixelsPerSecond,
+        0.5
+      );
+      this.player.ghostPushCooldowns.set(ghost, 0.1);
     }
   }
 
@@ -400,6 +448,8 @@ export class Game {
   }
 
   beginPhase(phaseStats, bounds) {
+    this.player.autoReflectCharges = this.player.autoReflectCards;
+    this.player.activateGhostMode(this.player.ghostModeDurationSeconds);
     let adjustedStats = { ...phaseStats };
     if (phaseStats.isBoss) {
       adjustedStats.bossSpeedMultiplier = this.bossSpeedMultiplier;
@@ -528,6 +578,8 @@ export class Game {
         break;
       case "acrobat":
         this.player.config.backflip.durationSeconds += 0.2;
+        this.player.autoReflectCards += 1;
+        this.player.autoReflectCharges = this.player.autoReflectCards;
         break;
       case "punishment":
         this.player.config.backflip.knockbackPower += 2;
@@ -550,10 +602,14 @@ export class Game {
       case "mushroom":
         this.player.activateMushroom();
         break;
+      case "phantom":
+        this.player.ghostModeDurationSeconds += 2;
+        this.player.activateGhostMode(this.player.ghostModeDurationSeconds);
+        break;
       case "ninja":
         this.player.hasNinjaUpgrade = true;
         this.player.config.dash.cooldownSeconds += 0.7;
-        this.player.config.dash.shieldDurationSeconds += 0.3;
+        this.player.config.dash.shieldDurationSeconds += 0.4;
         break;
       case "range":
         this.config.lightOrb.collisionRadius += 5;

@@ -14,7 +14,13 @@ export class Player extends Character {
     this.baseWidth = config.width;
     this.baseHeight = config.height;
     this.originalCollisionRadius = config.collisionRadius;
+    this.mushroomScale = 1;
     this.mushroomAvailable = false;
+    this.autoReflectCards = 0;
+    this.autoReflectCharges = 0;
+    this.ghostModeDurationSeconds = 0;
+    this.ghostModeRemaining = 0;
+    this.ghostPushCooldowns = new Map();
     this.hasNinjaUpgrade = false;
     this.mushroomAnimationElapsed = null;
     this.animationTime = 0;
@@ -62,6 +68,20 @@ export class Player extends Character {
     this.previousY = this.y;
     this.dashEndedThisUpdate = false;
     this.updateMushroomAnimation(deltaSeconds);
+    const ghostModeActive = this.isGhostMode;
+    this.ghostModeRemaining = Math.max(0, this.ghostModeRemaining - deltaSeconds);
+    for (const [ghost, cooldown] of this.ghostPushCooldowns) {
+      const remaining = Math.max(0, cooldown - deltaSeconds);
+      if (remaining === 0) {
+        this.ghostPushCooldowns.delete(ghost);
+      } else {
+        this.ghostPushCooldowns.set(ghost, remaining);
+      }
+    }
+    if (ghostModeActive && !this.isGhostMode) {
+      this.applySizeScale();
+      this.ghostPushCooldowns.clear();
+    }
     updateStunParticles(this, deltaSeconds, this.stunRemaining > 0);
     this.stunRemaining = Math.max(0, this.stunRemaining - deltaSeconds);
     this.dashCooldownRemaining = Math.max(0, this.dashCooldownRemaining - deltaSeconds);
@@ -147,7 +167,7 @@ export class Player extends Character {
         direction.y = this.lastDirectionY;
       }
       const length = Math.hypot(direction.x, direction.y) || 1;
-      const speed = this.config.speed *
+      const speed = this.config.speed * (ghostModeActive ? 2 : 1) *
         (isDashing
           ? this.config.dash.speedMultiplier
           : this.dashLockoutRemaining > 0
@@ -194,7 +214,18 @@ export class Player extends Character {
   }
 
   get isInvulnerable() {
-    return this.isDashing || this.isBackflipping || this.invulnerabilityRemaining > 0;
+    return this.isGhostMode || this.isDashing || this.isBackflipping ||
+      this.invulnerabilityRemaining > 0;
+  }
+
+  get isGhostMode() {
+    return this.ghostModeRemaining > 0;
+  }
+
+  activateGhostMode(durationSeconds) {
+    this.ghostModeRemaining = durationSeconds;
+    this.ghostPushCooldowns.clear();
+    this.applySizeScale();
   }
 
   activateMushroom() {
@@ -255,6 +286,12 @@ export class Player extends Character {
   }
 
   setMushroomScale(scale) {
+    this.mushroomScale = scale;
+    this.applySizeScale();
+  }
+
+  applySizeScale() {
+    const scale = this.mushroomScale * (this.isGhostMode ? 3 : 1);
     this.width = this.baseWidth * scale;
     this.height = this.baseHeight * scale;
     this.baseCollisionRadius = this.originalCollisionRadius * scale;
@@ -356,13 +393,27 @@ export class Player extends Character {
       Math.floor(timeSeconds / this.config.dash.blinkIntervalSeconds) % 2 === 0;
     this.drawSprite(context, image, {
       flipHorizontal: this.facingLeft,
-      alpha: blinkOn ? 1 : 0,
+      alpha: this.isGhostMode ? 0.4 : blinkOn ? 1 : 0,
       scale: this.config.spriteScale,
       rotation: this.backflipAnimationElapsed < this.backflipAnimationDuration
         ? (this.facingLeft ? 1 : -1) * Math.PI * 2 *
           this.backflipAnimationElapsed / this.config.backflip.animationTurnSeconds
         : 0
     });
+    if (this.isGhostMode) {
+      const remainingSeconds = (Math.ceil(this.ghostModeRemaining * 10) / 10)
+        .toFixed(1);
+      context.save();
+      context.font = "bold 18px sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.lineWidth = 4;
+      context.strokeStyle = "#111";
+      context.fillStyle = "#fff";
+      context.strokeText(`${remainingSeconds}s`, this.x, this.y);
+      context.fillText(`${remainingSeconds}s`, this.x, this.y);
+      context.restore();
+    }
     drawStunParticles(context, this.stunStarParticles);
   }
 

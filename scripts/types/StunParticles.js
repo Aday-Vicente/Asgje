@@ -16,7 +16,7 @@ function createStunParticle(x, y, velocityX, velocityY) {
 }
 
 export function emitStunBurst(character) {
-  const originY = character.y - character.height * 0.3;
+  const originY = character.y - character.height * 0.25;
 
   for (let index = 0; index < STUN_BURST_PARTICLE_COUNT; index += 1) {
     const angle = index * Math.PI * 2 / STUN_BURST_PARTICLE_COUNT +

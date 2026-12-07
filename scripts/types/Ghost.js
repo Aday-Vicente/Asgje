@@ -94,10 +94,11 @@ export class Ghost extends Character {
     this.knockbackVelocityY *= damping;
   }
 
-  applyKnockback(directionX, directionY, power, speedPixelsPerSecond) {
+  applyKnockback(directionX, directionY, power, speedPixelsPerSecond,
+    stunDurationSeconds = this.config.stunDurationSeconds) {
     this.knockbackVelocityX += directionX * power * speedPixelsPerSecond;
     this.knockbackVelocityY += directionY * power * speedPixelsPerSecond;
-    this.extendStunDuration(this.config.stunDurationSeconds);
+    this.extendStunDuration(stunDurationSeconds);
   }
 
   extendStunDuration(durationSeconds) {
