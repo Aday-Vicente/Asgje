@@ -15,7 +15,9 @@ export class PhaseController {
     const isBoss = this.currentPhase % this.bossConfig.phaseInterval === 0;
     return {
       phase: this.currentPhase,
-      spawn: isBoss ? 1 : this.calculate("spawn"),
+      spawn: isBoss
+        ? this.currentPhase / this.bossConfig.phaseInterval
+        : this.calculate("spawn"),
       isBoss,
       followSpeed: this.calculate("followSpeed"),
       burstShot: this.calculate("burstShot"),

@@ -4,10 +4,22 @@ export class Shield extends Entity {
   constructor(x, y, config) {
     super(x, y, config.width, config.height, config.collisionRadius);
     this.config = config;
+    this.appearanceRemainingSeconds = config.appearanceDurationSeconds;
+  }
+
+  update(deltaSeconds) {
+    this.appearanceRemainingSeconds = Math.max(
+      0,
+      this.appearanceRemainingSeconds - deltaSeconds
+    );
   }
 
   draw(context, resources) {
-    this.drawSprite(context, resources.getImage("shield"));
+    const appearanceDurationSeconds = this.config.appearanceDurationSeconds;
+    const alpha = appearanceDurationSeconds > 0
+      ? 1 - this.appearanceRemainingSeconds / appearanceDurationSeconds
+      : 1;
+    this.drawSprite(context, resources.getImage("shield"), { alpha });
   }
 
   keepInBounds(bounds) {

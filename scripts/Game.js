@@ -17,22 +17,25 @@ const UPGRADES = [
     "+0,15 al multiplicador de velocidad del dash",
     "+0,05 segundos a la duración del dash"
   ], special: true },
-  { id: "lungs", title: "Mushkëritë", description: "-0,15 segundos al tiempo de recarga del dash" },
+  { id: "lungs", title: "Mushkëritë", description: "-0,2 segundos al tiempo de recarga del dash" },
   { id: "armor", title: "Armatura", description: "+0,25 segundos de duración del escudo" },
   { id: "acrobat", title: "Akrobati", description: "+0,2 segundos a la duración del parry" },
   { id: "punishment", title: "Ndëshkimi", description: [
     "+2 de empuje a los enemigos",
-    "+0,5 al multiplicador de colisión de la voltereta"
+    "+0,75 al multiplicador de colisión de la voltereta"
   ] },
   { id: "recovery", title: "Rimëkëmbja", description: "-1 segundo al tiempo de espera para volver a hacer parry" },
   { id: "satisfaction", title: "Kënaqësia", description: "+0,2 al escudo por cada enemigo aturdido con el parry" },
   { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-30% de velocidad del jefe", special: true },
   { id: "ninja", title: "Ninja", description: [
-    "+0,2 segundos de escudo al terminar de dashear",
+    "+0,3 segundos de escudo al terminar de dashear",
     "-0,7 segundos al tiempo de recarga del dash",
-    "Aturde a cada enemigo atravesado; +0,05 segundos de dash por enemigo"
+    "Aturde a cada enemigo atravesado; +0,06 segundos de dash por enemigo"
   ], special: true },
-  { id: "range", title: "Shtrirja", description: "+5 al radio de colisión del orbe de luz y del escudo" },
+  { id: "range", title: "Shtrirja", description: [
+    "+5 al radio de colisión del orbe de luz y del escudo",
+    "Establece a 0,5 segundos el aturdimiento de la onda de llegada"
+  ] },
   { id: "mushroom", title: "Kërpudha", description: [
     "Duplica el tamaño del jugador",
     "Absorbe un golpe: se encoge y activa un parry automático sin penalización"
@@ -180,6 +183,7 @@ export class Game {
     this.updateBossChallenge(deltaSeconds, bounds);
     this.player.update(deltaSeconds, this.input, bounds);
     this.enemyController.update(deltaSeconds, this.player, bounds);
+    this.shield?.update(deltaSeconds);
     this.collisionController.resolveEnemyCollisions(this.enemyController.ghosts, bounds);
     this.reflectBulletsDuringBackflip();
     this.hitEnemiesDuringBackflip();
@@ -463,7 +467,8 @@ export class Game {
   showUpgradeSelection() {
     this.isPaused = true;
     const availableUpgrades = UPGRADES.filter((upgrade) =>
-      upgrade.id !== "mushroom" || !this.player.mushroomAvailable
+      (upgrade.id !== "mushroom" || !this.player.mushroomAvailable) &&
+      (upgrade.id !== "lungs" || !this.player.hasNinjaUpgrade)
     );
     for (let index = availableUpgrades.length - 1; index > 0; index -= 1) {
       const swapIndex = Math.floor(Math.random() * (index + 1));
@@ -516,7 +521,7 @@ export class Game {
         break;
       case "lungs":
         this.player.config.dash.cooldownSeconds =
-          Math.max(0, this.player.config.dash.cooldownSeconds - 0.15);
+          Math.max(0, this.player.config.dash.cooldownSeconds - 0.2);
         break;
       case "armor":
         this.config.shield.invulnerabilitySeconds += 0.25;
@@ -526,7 +531,7 @@ export class Game {
         break;
       case "punishment":
         this.player.config.backflip.knockbackPower += 2;
-        this.player.config.backflip.collisionMultiplier += 0.5;
+        this.player.config.backflip.collisionMultiplier += 0.75;
         break;
       case "recovery":
         this.player.config.backflip.dashLockoutSeconds =
@@ -548,11 +553,12 @@ export class Game {
       case "ninja":
         this.player.hasNinjaUpgrade = true;
         this.player.config.dash.cooldownSeconds += 0.7;
-        this.player.config.dash.shieldDurationSeconds += 0.2;
+        this.player.config.dash.shieldDurationSeconds += 0.3;
         break;
       case "range":
         this.config.lightOrb.collisionRadius += 5;
         this.lightOrb.collisionRadius += 5;
+        this.config.lightOrb.arrivalWave.stunSeconds = 0.5;
         this.config.shield.collisionRadius += 5;
         if (this.shield) {
           this.shield.collisionRadius += 5;
