@@ -22,6 +22,8 @@ export class Player extends Character {
     this.ghostModeRemaining = 0;
     this.ghostPushCooldowns = new Map();
     this.hasNinjaUpgrade = false;
+    this.hasChainUpgrade = false;
+    this.chainCards = 0;
     this.mushroomAnimationElapsed = null;
     this.animationTime = 0;
     this.isWalking = false;

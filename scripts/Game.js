@@ -44,9 +44,13 @@ const UPGRADES = [
     "Absorbe un golpe: se encoge y activa un parry automático sin penalización"
   ] },
   { id: "phantom", title: "Fantazma", description: [
-    "Al empezar cada fase, entras en modo fantasmal durante 2 segundos",
+    "Al empezar cada fase, entras en modo fantasmal durante 1.5 segundos",
     "Empuja y aturde a los enemigos que toca"
-  ] }
+  ] },
+  { id: "chain", title: "I Zinxhiruar", description: [
+    "En cada fase, pulsa E para encadenar a cada enemigo",
+    "Después de 0,5 segundos, todos los enemigos son atraídos rápidamente hacia ti"
+  ], special: true }
 ];
 
 export class Game {
@@ -75,6 +79,9 @@ export class Game {
     this.isRunning = false;
     this.isPaused = false;
     this.upgradeOptions = [];
+    this.chainUsesRemaining = 0;
+    this.chainLineRemaining = 0;
+    this.chainLineGhosts = [];
     this.previousFrameTime = 0;
     this.animationFrameId = null;
     this.handleResize = this.resize.bind(this);
@@ -190,6 +197,7 @@ export class Game {
     this.updateBossChallenge(deltaSeconds, bounds);
     this.player.update(deltaSeconds, this.input, bounds);
     this.enemyController.update(deltaSeconds, this.player, bounds);
+    this.updateChainAbility(deltaSeconds);
     this.shield?.update(deltaSeconds);
     this.collisionController.resolveEnemyCollisions(this.enemyController.ghosts, bounds);
     this.reflectBulletsDuringBackflip();
@@ -295,6 +303,7 @@ export class Game {
     this.enemyController.drawBullets(this.context, this.resources);
     this.enemyController.drawGhosts(this.context, this.resources);
     this.enemyController.drawTargetMarkers(this.context);
+    this.drawChainLines();
     if (this.lightOrb.active) {
       this.lightOrb.drawMovementEffects(this.context);
     }
@@ -406,6 +415,8 @@ export class Game {
         if (ghost.active && ghost.isSpawned &&
           this.collisionController.hasSweptCircleCollision(this.player, ghost)) {
           if (!this.player.dashHitEnemies.has(ghost)) {
+            ghost.cancelChainAttraction();
+            ghost.extendStunDuration(ghost.config.stunDurationSeconds);
             this.player.dashHitEnemies.add(ghost);
             this.player.dashRemaining +=
               this.player.config.dash.ninjaDurationPerEnemySeconds;
@@ -433,6 +444,107 @@ export class Game {
     }
   }
 
+  updateChainAbility(deltaSeconds) {
+    if (this.player.hasChainUpgrade &&
+      this.chainUsesRemaining > 0 &&
+      this.input.consumeChainRequest()) {
+      this.chainUsesRemaining -= 1;
+      for (const ghost of this.enemyController.ghosts) {
+        ghost.releaseChainAttraction();
+      }
+      this.chainLineGhosts = this.enemyController.ghosts.filter((ghost) =>
+        ghost.active && ghost.isSpawned
+      );
+      for (const ghost of this.chainLineGhosts) {
+        ghost.isChainCanceled = false;
+      }
+      this.chainLineRemaining = this.config.chain.lineDelaySeconds;
+    } else if (this.player.hasChainUpgrade) {
+      this.input.consumeChainRequest();
+    }
+
+    if (this.chainLineRemaining > 0) {
+      this.chainLineRemaining = Math.max(0,
+        this.chainLineRemaining - deltaSeconds);
+      if (this.chainLineRemaining === 0) {
+        let hasChainTarget = false;
+        for (const ghost of this.chainLineGhosts) {
+          ghost.isApproachingSpawnTarget = false;
+          if (!ghost.isChainCanceled && ghost.active && ghost.isSpawned) {
+            hasChainTarget = true;
+            ghost.isChainPulled = true;
+            ghost.chainStartX = ghost.x;
+            ghost.chainStartY = ghost.y;
+            ghost.chainElapsedSeconds = 0;
+          }
+        }
+        if (hasChainTarget) {
+          const shieldSeconds = this.config.chain.shieldSecondsPerStack *
+            this.player.chainCards;
+          this.player.extendShieldProtection(shieldSeconds);
+        }
+      }
+    }
+
+    if (this.chainLineGhosts.length > 0 &&
+      this.chainLineRemaining === 0) {
+      const pullDuration = this.config.chain.pullDurationSeconds;
+      for (const ghost of this.chainLineGhosts) {
+        if (!ghost.active || !ghost.isSpawned || !ghost.isChainPulled) {
+          continue;
+        }
+
+        ghost.previousX = ghost.x;
+        ghost.previousY = ghost.y;
+        ghost.chainElapsedSeconds = Math.min(
+          pullDuration,
+          ghost.chainElapsedSeconds + deltaSeconds
+        );
+        const progress = pullDuration > 0
+          ? Math.min(1, ghost.chainElapsedSeconds / pullDuration)
+          : 1;
+        const easeProgress = progress * progress * (3 - 2 * progress);
+        ghost.x = ghost.chainStartX +
+          (this.player.x - ghost.chainStartX) * easeProgress;
+        ghost.y = ghost.chainStartY +
+          (this.player.y - ghost.chainStartY) * easeProgress;
+
+        if (progress >= 1) {
+          ghost.x = this.player.x;
+          ghost.y = this.player.y;
+          ghost.releaseChainAttraction();
+        }
+      }
+
+      if (this.chainLineGhosts.every((ghost) =>
+        !ghost.isChainPulled || !ghost.active || !ghost.isSpawned)) {
+        this.chainLineGhosts = [];
+      }
+    }
+  }
+
+  drawChainLines() {
+    if (this.chainLineRemaining <= 0) {
+      return;
+    }
+
+    this.context.save();
+    this.context.strokeStyle = "#fff";
+    this.context.lineWidth = 2;
+    this.context.shadowBlur = 8;
+    this.context.shadowColor = "#fff";
+    for (const ghost of this.chainLineGhosts) {
+      if (!ghost.active || !ghost.isSpawned) {
+        continue;
+      }
+      this.context.beginPath();
+      this.context.moveTo(this.player.x, this.player.y);
+      this.context.lineTo(ghost.x, ghost.y);
+      this.context.stroke();
+    }
+    this.context.restore();
+  }
+
   advancePhase(bounds) {
     const phaseStats = this.phaseController.advance();
     this.beginPhase(phaseStats, bounds);
@@ -449,6 +561,9 @@ export class Game {
 
   beginPhase(phaseStats, bounds) {
     this.player.autoReflectCharges = this.player.autoReflectCards;
+    this.chainUsesRemaining = this.player.chainCards;
+    this.chainLineRemaining = 0;
+    this.chainLineGhosts = [];
     this.player.activateGhostMode(this.player.ghostModeDurationSeconds);
     let adjustedStats = { ...phaseStats };
     if (phaseStats.isBoss) {
@@ -603,13 +718,18 @@ export class Game {
         this.player.activateMushroom();
         break;
       case "phantom":
-        this.player.ghostModeDurationSeconds += 2;
+        this.player.ghostModeDurationSeconds += 1.5;
         this.player.activateGhostMode(this.player.ghostModeDurationSeconds);
         break;
       case "ninja":
         this.player.hasNinjaUpgrade = true;
         this.player.config.dash.cooldownSeconds += 0.7;
         this.player.config.dash.shieldDurationSeconds += 0.4;
+        break;
+      case "chain":
+        this.player.hasChainUpgrade = true;
+        this.player.chainCards += 1;
+        this.chainUsesRemaining = this.player.chainCards;
         break;
       case "range":
         this.config.lightOrb.collisionRadius += 5;

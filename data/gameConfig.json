@@ -104,6 +104,11 @@
     "effectScale": 2.2,
     "effectOpacity": 0.22
   },
+  "chain": {
+    "lineDelaySeconds": 0.5,
+    "pullDurationSeconds": 0.35,
+    "shieldSecondsPerStack": 1
+  },
   "ghost": {
     "width": 65,
     "height": 65,

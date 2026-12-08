@@ -23,6 +23,11 @@ export class Ghost extends Character {
     this.stunRemaining = 0;
     this.stunStarEmissionRemaining = 0;
     this.stunStarParticles = [];
+    this.isChainPulled = false;
+    this.isChainCanceled = false;
+    this.chainStartX = 0;
+    this.chainStartY = 0;
+    this.chainElapsedSeconds = 0;
   }
 
   updateSpawn(deltaSeconds, player) {
@@ -53,6 +58,9 @@ export class Ghost extends Character {
     this.previousX = this.x;
     this.previousY = this.y;
     this.updateStunStarParticles(deltaSeconds);
+    if (this.isChainPulled) {
+      return;
+    }
     if (this.stunRemaining > 0) {
       this.stunRemaining = Math.max(0, this.stunRemaining - deltaSeconds);
       this.x += this.knockbackVelocityX * deltaSeconds;
@@ -94,8 +102,19 @@ export class Ghost extends Character {
     this.knockbackVelocityY *= damping;
   }
 
+  cancelChainAttraction() {
+    this.isChainPulled = false;
+    this.isChainCanceled = true;
+  }
+
+  releaseChainAttraction() {
+    this.isChainPulled = false;
+    this.chainElapsedSeconds = 0;
+  }
+
   applyKnockback(directionX, directionY, power, speedPixelsPerSecond,
     stunDurationSeconds = this.config.stunDurationSeconds) {
+    this.cancelChainAttraction();
     this.knockbackVelocityX += directionX * power * speedPixelsPerSecond;
     this.knockbackVelocityY += directionY * power * speedPixelsPerSecond;
     this.extendStunDuration(stunDurationSeconds);

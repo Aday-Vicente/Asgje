@@ -37,7 +37,10 @@ export class CollisionController {
   }
 
   resolveEnemyCollisions(ghosts, bounds) {
-    const activeGhosts = ghosts.filter((ghost) => ghost.active && ghost.isSpawned);
+    const activeGhosts = ghosts.filter((ghost) =>
+      ghost.active && ghost.isSpawned &&
+      !ghost.isApproachingSpawnTarget && !ghost.isChainPulled
+    );
 
     for (let pass = 0; pass < 8; pass += 1) {
       let collisionResolved = false;
