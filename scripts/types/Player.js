@@ -23,6 +23,7 @@ export class Player extends Character {
     this.ghostPushCooldowns = new Map();
     this.hasNinjaUpgrade = false;
     this.hasChainUpgrade = false;
+    this.hasRangeUpgrade = false;
     this.chainCards = 0;
     this.mushroomAnimationElapsed = null;
     this.animationTime = 0;

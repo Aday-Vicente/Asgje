@@ -37,7 +37,7 @@ const UPGRADES = [
   ], special: true },
   { id: "range", title: "Shtrirja", description: [
     "+10 al radio de colisión del orbe de luz y del escudo",
-    "Establece a 0,5 segundos el aturdimiento de la onda de llegada"
+    "La onda de llegada ya no te empuja y solo te aturde durante 0,25 segundos"
   ] },
   { id: "mushroom", title: "Kërpudha", description: [
     "Duplica el tamaño del jugador",
@@ -49,7 +49,8 @@ const UPGRADES = [
   ] },
   { id: "chain", title: "I Zinxhiruar", description: [
     "En cada fase, pulsa E para encadenar a cada enemigo",
-    "Después de 0,5 segundos, todos los enemigos son atraídos rápidamente hacia ti"
+    "Después de 0,5 segundos, todos los enemigos son atraídos rápidamente hacia ti",
+    "-0,2 segundos de escudo por cada enemigo aturdido con la voltereta"
   ], special: true }
 ];
 
@@ -268,12 +269,14 @@ export class Game {
       this.lightOrb.updateArrivalWave(deltaSeconds);
       if (this.lightOrb.hasArrivalWaveHit(this.player)) {
         const waveConfig = this.config.lightOrb.arrivalWave;
-        this.player.applyKnockbackFrom(
-          this.lightOrb.arrivalWave.x,
-          this.lightOrb.arrivalWave.y,
-          waveConfig.knockbackSpeedPixelsPerSecond,
-          waveConfig.knockbackDurationSeconds
-        );
+        if (!this.player.hasRangeUpgrade) {
+          this.player.applyKnockbackFrom(
+            this.lightOrb.arrivalWave.x,
+            this.lightOrb.arrivalWave.y,
+            waveConfig.knockbackSpeedPixelsPerSecond,
+            waveConfig.knockbackDurationSeconds
+          );
+        }
         this.player.stun(waveConfig.stunSeconds);
       }
       this.lightOrb.finishArrivalWaveUpdate();
@@ -737,8 +740,13 @@ export class Game {
         this.player.hasChainUpgrade = true;
         this.player.chainCards += 1;
         this.chainUsesRemaining = this.player.chainCards;
+        this.player.config.backflip.stunShieldSeconds = Math.max(
+          0,
+          this.player.config.backflip.stunShieldSeconds - 0.2
+        );
         break;
       case "range":
+        this.player.hasRangeUpgrade = true;
         this.config.lightOrb.collisionRadius += 10;
         this.lightOrb.collisionRadius += 10;
         this.config.lightOrb.arrivalWave.stunSeconds = 0.5;
