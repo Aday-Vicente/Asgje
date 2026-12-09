@@ -28,6 +28,7 @@ export class Ghost extends Character {
     this.chainStartX = 0;
     this.chainStartY = 0;
     this.chainElapsedSeconds = 0;
+    this.chainContactRemainingSeconds = 0;
   }
 
   updateSpawn(deltaSeconds, player) {
@@ -105,11 +106,13 @@ export class Ghost extends Character {
   cancelChainAttraction() {
     this.isChainPulled = false;
     this.isChainCanceled = true;
+    this.chainContactRemainingSeconds = 0;
   }
 
   releaseChainAttraction() {
     this.isChainPulled = false;
     this.chainElapsedSeconds = 0;
+    this.chainContactRemainingSeconds = 0;
   }
 
   applyKnockback(directionX, directionY, power, speedPixelsPerSecond,
@@ -121,6 +124,9 @@ export class Ghost extends Character {
   }
 
   extendStunDuration(durationSeconds) {
+    if (durationSeconds > 0) {
+      this.cancelChainAttraction();
+    }
     if (durationSeconds > 0 && this.stunRemaining <= 0) {
       emitStunBurst(this);
     }

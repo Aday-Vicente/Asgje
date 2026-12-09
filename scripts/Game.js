@@ -32,11 +32,11 @@ const UPGRADES = [
   { id: "sacrifice", title: "Mbreti Barkëmadh", description: "-30% de velocidad del jefe", special: true },
   { id: "ninja", title: "Ninja", description: [
     "+0,4 segundos de escudo al terminar de dashear",
-    "-0,7 segundos al tiempo de recarga del dash",
-    "Aturde a cada enemigo atravesado; +0,07 segundos de dash por enemigo"
+    "+1 segundos al tiempo de recarga del dash",
+    "Aturde a cada enemigo atravesado durante 0,5 segundos; +0,07 segundos de dash por enemigo"
   ], special: true },
   { id: "range", title: "Shtrirja", description: [
-    "+5 al radio de colisión del orbe de luz y del escudo",
+    "+10 al radio de colisión del orbe de luz y del escudo",
     "Establece a 0,5 segundos el aturdimiento de la onda de llegada"
   ] },
   { id: "mushroom", title: "Kërpudha", description: [
@@ -44,7 +44,7 @@ const UPGRADES = [
     "Absorbe un golpe: se encoge y activa un parry automático sin penalización"
   ] },
   { id: "phantom", title: "Fantazma", description: [
-    "Al empezar cada fase, entras en modo fantasmal durante 1.5 segundos",
+    "Al empezar cada fase, entras en modo fantasmal durante 2 segundos",
     "Empuja y aturde a los enemigos que toca"
   ] },
   { id: "chain", title: "I Zinxhiruar", description: [
@@ -131,7 +131,7 @@ export class Game {
   }
 
   resize() {
-    const pixelRatio = Math.max(1, window.devicePixelRatio || 1);
+    const pixelRatio = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     this.canvas.width = Math.round(width * pixelRatio);
@@ -415,8 +415,7 @@ export class Game {
         if (ghost.active && ghost.isSpawned &&
           this.collisionController.hasSweptCircleCollision(this.player, ghost)) {
           if (!this.player.dashHitEnemies.has(ghost)) {
-            ghost.cancelChainAttraction();
-            ghost.extendStunDuration(ghost.config.stunDurationSeconds);
+            ghost.extendStunDuration(0.25);
             this.player.dashHitEnemies.add(ghost);
             this.player.dashRemaining +=
               this.player.config.dash.ninjaDurationPerEnemySeconds;
@@ -434,21 +433,15 @@ export class Game {
     if (shieldDurationSeconds > 0) {
       this.player.extendShieldProtection(shieldDurationSeconds);
     }
-
-    if (this.player.hasNinjaUpgrade && this.player.dashHitEnemies.size > 0) {
-      for (const ghost of this.player.dashHitEnemies) {
-        ghost.extendStunDuration(
-          this.player.dashHitEnemies.size * ghost.config.stunDurationSeconds
-        );
-      }
-    }
   }
 
   updateChainAbility(deltaSeconds) {
     if (this.player.hasChainUpgrade &&
-      this.chainUsesRemaining > 0 &&
+      (this.player.isGhostMode || this.chainUsesRemaining > 0) &&
       this.input.consumeChainRequest()) {
-      this.chainUsesRemaining -= 1;
+      if (!this.player.isGhostMode) {
+        this.chainUsesRemaining -= 1;
+      }
       for (const ghost of this.enemyController.ghosts) {
         ghost.releaseChainAttraction();
       }
@@ -476,6 +469,7 @@ export class Game {
             ghost.chainStartX = ghost.x;
             ghost.chainStartY = ghost.y;
             ghost.chainElapsedSeconds = 0;
+            ghost.chainContactRemainingSeconds = 0;
           }
         }
         if (hasChainTarget) {
@@ -496,6 +490,19 @@ export class Game {
 
         ghost.previousX = ghost.x;
         ghost.previousY = ghost.y;
+        if (ghost.chainContactRemainingSeconds > 0) {
+          ghost.x = this.player.x;
+          ghost.y = this.player.y;
+          ghost.chainContactRemainingSeconds = Math.max(
+            0,
+            ghost.chainContactRemainingSeconds - deltaSeconds
+          );
+          if (ghost.chainContactRemainingSeconds === 0) {
+            ghost.releaseChainAttraction();
+          }
+          continue;
+        }
+
         ghost.chainElapsedSeconds = Math.min(
           pullDuration,
           ghost.chainElapsedSeconds + deltaSeconds
@@ -512,7 +519,7 @@ export class Game {
         if (progress >= 1) {
           ghost.x = this.player.x;
           ghost.y = this.player.y;
-          ghost.releaseChainAttraction();
+          ghost.chainContactRemainingSeconds = 0.25;
         }
       }
 
@@ -718,12 +725,12 @@ export class Game {
         this.player.activateMushroom();
         break;
       case "phantom":
-        this.player.ghostModeDurationSeconds += 1.5;
+        this.player.ghostModeDurationSeconds += 2;
         this.player.activateGhostMode(this.player.ghostModeDurationSeconds);
         break;
       case "ninja":
         this.player.hasNinjaUpgrade = true;
-        this.player.config.dash.cooldownSeconds += 0.7;
+        this.player.config.dash.cooldownSeconds += 1;
         this.player.config.dash.shieldDurationSeconds += 0.4;
         break;
       case "chain":
@@ -732,12 +739,12 @@ export class Game {
         this.chainUsesRemaining = this.player.chainCards;
         break;
       case "range":
-        this.config.lightOrb.collisionRadius += 5;
-        this.lightOrb.collisionRadius += 5;
+        this.config.lightOrb.collisionRadius += 10;
+        this.lightOrb.collisionRadius += 10;
         this.config.lightOrb.arrivalWave.stunSeconds = 0.5;
-        this.config.shield.collisionRadius += 5;
+        this.config.shield.collisionRadius += 10;
         if (this.shield) {
-          this.shield.collisionRadius += 5;
+          this.shield.collisionRadius += 10;
         }
         break;
       default:
