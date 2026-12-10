@@ -20,6 +20,7 @@ export class Player extends Character {
     this.autoReflectCharges = 0;
     this.ghostModeDurationSeconds = 0;
     this.ghostModeRemaining = 0;
+    this.ghostModeEndedThisUpdate = false;
     this.ghostPushCooldowns = new Map();
     this.hasNinjaUpgrade = false;
     this.hasChainUpgrade = false;
@@ -70,6 +71,7 @@ export class Player extends Character {
     this.previousX = this.x;
     this.previousY = this.y;
     this.dashEndedThisUpdate = false;
+    this.ghostModeEndedThisUpdate = false;
     this.updateMushroomAnimation(deltaSeconds);
     const ghostModeActive = this.isGhostMode;
     this.ghostModeRemaining = Math.max(0, this.ghostModeRemaining - deltaSeconds);
@@ -82,6 +84,7 @@ export class Player extends Character {
       }
     }
     if (ghostModeActive && !this.isGhostMode) {
+      this.ghostModeEndedThisUpdate = true;
       this.applySizeScale();
       this.ghostPushCooldowns.clear();
     }

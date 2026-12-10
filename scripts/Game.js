@@ -37,7 +37,7 @@ const UPGRADES = [
   ], special: true },
   { id: "range", title: "Shtrirja", description: [
     "+10 al radio de colisión del orbe de luz y del escudo",
-    "La onda de llegada ya no te empuja y solo te aturde durante 0,25 segundos"
+    "La onda de llegada te empuja con la mitad de fuerza y te aturde durante 0,25 segundos"
   ] },
   { id: "mushroom", title: "Kërpudha", description: [
     "Duplica el tamaño del jugador",
@@ -83,6 +83,7 @@ export class Game {
     this.chainUsesRemaining = 0;
     this.chainLineRemaining = 0;
     this.chainLineGhosts = [];
+    this.ghostModeExplosion = null;
     this.previousFrameTime = 0;
     this.animationFrameId = null;
     this.handleResize = this.resize.bind(this);
@@ -195,9 +196,13 @@ export class Game {
 
     const bounds = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
     this.backgroundController.update(deltaSeconds);
+    this.updateGhostModeExplosion(deltaSeconds);
     this.updateBossChallenge(deltaSeconds, bounds);
     this.player.update(deltaSeconds, this.input, bounds);
     this.enemyController.update(deltaSeconds, this.player, bounds);
+    if (this.player.ghostModeEndedThisUpdate) {
+      this.createGhostModeExplosion();
+    }
     this.updateChainAbility(deltaSeconds);
     this.shield?.update(deltaSeconds);
     this.collisionController.resolveEnemyCollisions(this.enemyController.ghosts, bounds);
@@ -269,15 +274,20 @@ export class Game {
       this.lightOrb.updateArrivalWave(deltaSeconds);
       if (this.lightOrb.hasArrivalWaveHit(this.player)) {
         const waveConfig = this.config.lightOrb.arrivalWave;
-        if (!this.player.hasRangeUpgrade) {
-          this.player.applyKnockbackFrom(
-            this.lightOrb.arrivalWave.x,
-            this.lightOrb.arrivalWave.y,
-            waveConfig.knockbackSpeedPixelsPerSecond,
-            waveConfig.knockbackDurationSeconds
-          );
-        }
-        this.player.stun(waveConfig.stunSeconds);
+        const rangeUpgrade = waveConfig.rangeUpgrade;
+        const knockbackMultiplier = this.player.hasRangeUpgrade
+          ? rangeUpgrade.knockbackMultiplier
+          : 1;
+        const stunSeconds = this.player.hasRangeUpgrade
+          ? rangeUpgrade.stunSeconds
+          : waveConfig.stunSeconds;
+        this.player.applyKnockbackFrom(
+          this.lightOrb.arrivalWave.x,
+          this.lightOrb.arrivalWave.y,
+          waveConfig.knockbackSpeedPixelsPerSecond * knockbackMultiplier,
+          waveConfig.knockbackDurationSeconds
+        );
+        this.player.stun(stunSeconds);
       }
       this.lightOrb.finishArrivalWaveUpdate();
     }
@@ -307,6 +317,7 @@ export class Game {
     this.enemyController.drawGhosts(this.context, this.resources);
     this.enemyController.drawTargetMarkers(this.context);
     this.drawChainLines();
+    this.drawGhostModeExplosion();
     if (this.lightOrb.active) {
       this.lightOrb.drawMovementEffects(this.context);
     }
@@ -323,6 +334,108 @@ export class Game {
     this.orbContext.translate(-left, -top);
     this.lightOrb.draw(this.orbContext, this.resources);
     this.orbContext.restore();
+  }
+
+  updateGhostModeExplosion(deltaSeconds) {
+    if (!this.ghostModeExplosion) {
+      return;
+    }
+
+    this.ghostModeExplosion.age += deltaSeconds;
+    if (this.ghostModeExplosion.age >=
+      this.config.ghost.modeEndExplosion.durationSeconds) {
+      this.ghostModeExplosion = null;
+    }
+  }
+
+  createGhostModeExplosion() {
+    const explosionConfig = this.config.ghost.modeEndExplosion;
+    this.ghostModeExplosion = {
+      x: this.player.x,
+      y: this.player.y,
+      age: 0
+    };
+
+    for (const ghost of this.enemyController.ghosts) {
+      if (!ghost.active || !ghost.isSpawned) {
+        continue;
+      }
+
+      let directionX = ghost.x - this.player.x;
+      let directionY = ghost.y - this.player.y;
+      const distance = Math.hypot(directionX, directionY);
+      if (distance > explosionConfig.radius + ghost.collisionRadius) {
+        continue;
+      }
+      if (distance === 0) {
+        directionX = this.player.facingLeft ? -1 : 1;
+        directionY = 0;
+      } else {
+        directionX /= distance;
+        directionY /= distance;
+      }
+
+      const minimumDistance = this.player.collisionRadius + ghost.collisionRadius;
+      if (distance < minimumDistance) {
+        const separationDistance = minimumDistance - distance;
+        ghost.x += directionX * separationDistance;
+        ghost.y += directionY * separationDistance;
+      }
+
+      ghost.applyKnockback(
+        directionX,
+        directionY,
+        this.player.config.backflip.knockbackPower,
+        this.config.ghost.knockbackSpeedPixelsPerSecond,
+        0
+      );
+    }
+  }
+
+  drawGhostModeExplosion() {
+    if (!this.ghostModeExplosion) {
+      return;
+    }
+
+    const { radius, durationSeconds } = this.config.ghost.modeEndExplosion;
+    const progress = this.ghostModeExplosion.age / durationSeconds;
+    const currentRadius = Math.max(1, radius * progress);
+    const context = this.context;
+    context.save();
+    context.globalAlpha = 1 - progress;
+    const glow = context.createRadialGradient(
+      this.ghostModeExplosion.x,
+      this.ghostModeExplosion.y,
+      0,
+      this.ghostModeExplosion.x,
+      this.ghostModeExplosion.y,
+      currentRadius
+    );
+    glow.addColorStop(0, "rgba(255, 255, 255, 0.3)");
+    glow.addColorStop(0.7, "rgba(255, 255, 255, 0.16)");
+    glow.addColorStop(1, "rgba(255, 255, 255, 0)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(
+      this.ghostModeExplosion.x,
+      this.ghostModeExplosion.y,
+      currentRadius,
+      0,
+      Math.PI * 2
+    );
+    context.fill();
+    context.strokeStyle = "#ffffff";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(
+      this.ghostModeExplosion.x,
+      this.ghostModeExplosion.y,
+      currentRadius,
+      0,
+      Math.PI * 2
+    );
+    context.stroke();
+    context.restore();
   }
 
   reflectBulletsDuringBackflip() {
@@ -749,7 +862,6 @@ export class Game {
         this.player.hasRangeUpgrade = true;
         this.config.lightOrb.collisionRadius += 10;
         this.lightOrb.collisionRadius += 10;
-        this.config.lightOrb.arrivalWave.stunSeconds = 0.5;
         this.config.shield.collisionRadius += 10;
         if (this.shield) {
           this.shield.collisionRadius += 10;

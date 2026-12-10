@@ -83,7 +83,11 @@
       "durationSeconds": 0.55,
       "stunSeconds": 1,
       "knockbackSpeedPixelsPerSecond": 420,
-      "knockbackDurationSeconds": 0.25
+      "knockbackDurationSeconds": 0.25,
+      "rangeUpgrade": {
+        "knockbackMultiplier": 0.5,
+        "stunSeconds": 0.25
+      }
     }
   },
   "shield": {
@@ -121,6 +125,10 @@
     "knockbackDurationSeconds": 0.22,
     "knockbackSpeedPixelsPerSecond": 180,
     "stunDurationSeconds": 0.5,
+    "modeEndExplosion": {
+      "radius": 192,
+      "durationSeconds": 0.3
+    },
     "targetMarkerSize": 18,
     "targetMarkerLineWidth": 3,
     "targetMarkerOutlineWidth": 2
