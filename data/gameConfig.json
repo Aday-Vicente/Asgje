@@ -86,7 +86,7 @@
       "knockbackDurationSeconds": 0.25,
       "rangeUpgrade": {
         "knockbackMultiplier": 0.5,
-        "stunSeconds": 0.25
+        "stunSeconds": 0.5
       }
     }
   },
@@ -111,7 +111,7 @@
   "chain": {
     "lineDelaySeconds": 0.5,
     "pullDurationSeconds": 0.35,
-    "shieldSecondsPerStack": 1
+    "shieldSecondsPerStack": 0.7
   },
   "ghost": {
     "width": 65,
@@ -127,7 +127,8 @@
     "stunDurationSeconds": 0.5,
     "modeEndExplosion": {
       "radius": 192,
-      "durationSeconds": 0.3
+      "durationSeconds": 0.3,
+      "invulnerabilitySeconds": 0.25
     },
     "targetMarkerSize": 18,
     "targetMarkerLineWidth": 3,

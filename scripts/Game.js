@@ -21,7 +21,7 @@ const UPGRADES = [
   { id: "armor", title: "Armatura", description: "+0,25 segundos de duración del escudo" },
   { id: "acrobat", title: "Akrobati", description: [
     "+0,2 segundos a la duración del parry",
-    "Reflecta automáticamente un proyectil sin penalización"
+    "Reflecta automáticamente +1 proyectil sin penalización"
   ] },
   { id: "punishment", title: "Ndëshkimi", description: [
     "+2 de empuje a los enemigos",
@@ -33,18 +33,18 @@ const UPGRADES = [
   { id: "ninja", title: "Ninja", description: [
     "+0,4 segundos de escudo al terminar de dashear",
     "+1 segundos al tiempo de recarga del dash",
-    "Aturde a cada enemigo atravesado durante 0,5 segundos; +0,07 segundos de dash por enemigo"
+    "Aturde a cada enemigo atravesado durante 0,5 segundos"
   ], special: true },
   { id: "range", title: "Shtrirja", description: [
     "+10 al radio de colisión del orbe de luz y del escudo",
-    "La onda de llegada te empuja con la mitad de fuerza y te aturde durante 0,25 segundos"
+    "La onda de llegada te empuja con la mitad de fuerza y te aturde durante 0,5 segundos"
   ] },
   { id: "mushroom", title: "Kërpudha", description: [
     "Duplica el tamaño del jugador",
-    "Absorbe un golpe: se encoge y activa un parry automático sin penalización"
+    "Al recibir un golpe, se encoge y activa un parry automático sin penalización"
   ] },
   { id: "phantom", title: "Fantazma", description: [
-    "Al empezar cada fase, entras en modo fantasmal durante 2 segundos",
+    "Al empezar cada fase, entras en modo fantasmal durante +2 segundos",
     "Empuja y aturde a los enemigos que toca"
   ] },
   { id: "chain", title: "I Zinxhiruar", description: [
@@ -350,11 +350,14 @@ export class Game {
 
   createGhostModeExplosion() {
     const explosionConfig = this.config.ghost.modeEndExplosion;
+    const knockbackPower = this.player.config.backflip.knockbackPower *
+      this.config.ghost.knockbackSpeedPixelsPerSecond;
     this.ghostModeExplosion = {
       x: this.player.x,
       y: this.player.y,
       age: 0
     };
+    this.player.grantInvulnerability(explosionConfig.invulnerabilitySeconds);
 
     for (const ghost of this.enemyController.ghosts) {
       if (!ghost.active || !ghost.isSpawned) {
@@ -389,6 +392,28 @@ export class Game {
         this.config.ghost.knockbackSpeedPixelsPerSecond,
         0
       );
+    }
+
+    for (const bullet of this.enemyController.bullets) {
+      if (!bullet.active) {
+        continue;
+      }
+
+      let directionX = bullet.x - this.player.x;
+      let directionY = bullet.y - this.player.y;
+      const distance = Math.hypot(directionX, directionY);
+      if (distance > explosionConfig.radius + bullet.collisionRadius) {
+        continue;
+      }
+      if (distance === 0) {
+        directionX = this.player.facingLeft ? -1 : 1;
+        directionY = 0;
+      } else {
+        directionX /= distance;
+        directionY /= distance;
+      }
+
+      bullet.applyKnockback(directionX, directionY, knockbackPower);
     }
   }
 

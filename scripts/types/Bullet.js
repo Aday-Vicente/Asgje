@@ -75,6 +75,12 @@ export class Bullet extends Entity {
     return true;
   }
 
+  applyKnockback(directionX, directionY, power) {
+    this.velocityX += directionX * power;
+    this.velocityY += directionY * power;
+    this.rotation = Math.atan2(this.velocityY, this.velocityX);
+  }
+
   update(deltaSeconds) {
     this.previousX = this.x;
     this.previousY = this.y;
